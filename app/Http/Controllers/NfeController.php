@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\Fiscal\AmbienteNfe;
+use App\Enums\Fiscal\FormaPagamentoNfe;
+use App\Enums\Fiscal\ManifestacaoDestinatario;
+use App\Models\Cedente;
+use App\Models\Nfe;
+use App\Models\NfeRecebida;
+use App\NotaFiscal\Actions\CancelarNfeAction;
+use App\NotaFiscal\Actions\CartaCorrecaoNfeAction;
+use App\NotaFiscal\Actions\ConsultarReciboNfeAction;
+use App\NotaFiscal\Actions\InutilizarNumeracaoAction;
+use App\NotaFiscal\Actions\ManifestarNfeRecebidaAction;
+use App\NotaFiscal\Actions\MontarNfeAction;
+use App\NotaFiscal\Actions\TransmitirNfeAction;
+use App\NotaFiscal\Contracts\NfeGatewayContract;
+use App\NotaFiscal\DTO\RascunhoNfe;
+use App\NotaFiscal\Services\NfeXmlStorage;
+use App\NotaFiscal\Support\DanfeGenerator;
+use App\Services\Fiscal\SequenciaNfeService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use NFePHP\NFe\Complements;
+
+class NfeController
+{
+    public function index(Request $r)
+    {
+        return Nfe::when($r->filled('empresa_id'), fn ($q) => $q->where('cedente_id', $r->integer('empresa_id')))->orderByDesc('id')->paginate(20);
+    }
+
+    public function show(Nfe $nfe)
+    {
+        return ['data' => $nfe->load('itens', 'pagamentos', 'parcelas', 'eventos')];
+    }
+
+    public function store(Request $r)
+    {
+        $d = $r->validate(['empresa_id' => 'required|exists:cedentes,id', 'cliente_id' => 'required|exists:clientes,id', 'natureza_operacao_id' => 'required|exists:nfe_naturezas_operacao,id', 'itens' => 'required|array|min:1|max:990', 'itens.*.produto_id' => 'required|exists:produtos,id', 'itens.*.quantidade' => 'required|numeric|gt:0', 'itens.*.valor_unitario' => 'required|numeric|gt:0', 'itens.*.desconto' => 'sometimes|numeric|min:0', 'forma_pagamento' => ['required', Rule::enum(FormaPagamentoNfe::class)], 'a_prazo' => 'sometimes|boolean', 'parcelas' => 'required_if:a_prazo,true|array', 'parcelas.*.vencimento' => 'required|date_format:Y-m-d', 'parcelas.*.valor' => 'required|numeric|gt:0', 'valor_frete' => 'sometimes|numeric|min:0', 'modalidade_frete' => 'sometimes|integer|in:0,1,2,3,4,9', 'chave_referenciada' => 'nullable|digits:44']);
+        $forma = FormaPagamentoNfe::from($d['forma_pagamento']);
+        abort_if(($d['a_prazo'] ?? false) && ! $forma->aceitaPrazo(), 422, 'Forma de pagamento incompatível com venda a prazo.');
+        $total = round(array_sum(array_map(fn ($i) => round($i['quantidade'] * $i['valor_unitario'], 2) - ($i['desconto'] ?? 0), $d['itens'])) + ($d['valor_frete'] ?? 0), 2);
+        foreach ($d['itens'] as $i) {
+            abort_if(($i['desconto'] ?? 0) > round($i['quantidade'] * $i['valor_unitario'], 2), 422, 'Desconto maior que o valor do item.');
+        }
+        if ($d['a_prazo'] ?? false) {
+            abort_if(abs(array_sum(array_column($d['parcelas'], 'valor')) - $total) > 0.009, 422, 'Soma das parcelas deve corresponder ao total.');
+        }
+        $n = app(MontarNfeAction::class)->execute(new RascunhoNfe(cedenteId: $d['empresa_id'], clienteId: $d['cliente_id'], naturezaOperacaoId: $d['natureza_operacao_id'], itens: $d['itens'], formaPagamento: $forma, aPrazo: $d['a_prazo'] ?? false, parcelas: $d['parcelas'] ?? [], valorFrete: $d['valor_frete'] ?? 0, modalidadeFrete: $d['modalidade_frete'] ?? 9, chaveReferenciada: $d['chave_referenciada'] ?? null, userId: $r->user()->id));
+
+        return response()->json(['data' => $n->load('itens')], 201);
+    }
+
+    public function reconciliar(Nfe $nfe)
+    {
+        abort_unless($nfe->chave_acesso, 422, 'Esta nota ainda não possui chave para consulta.');
+        $res = app(NfeGatewayContract::class)->consultarChave($nfe->emitenteFiscal(), $nfe->chave_acesso);
+        if ($res->autorizada()) {
+            $store = app(NfeXmlStorage::class);
+            $signed = $store->ler($nfe->xml_path);
+            abort_unless($signed && $res->xmlBruto, 409, 'XML assinado e protocolo necessários à recuperação.');
+            $xml = Complements::toAuthorize($signed, $res->xmlBruto);
+            $nfe->update(['status' => 'autorizada', 'protocolo' => $res->protocolo, 'codigo_retorno' => $res->codigo, 'motivo_retorno' => $res->motivo, 'xml_path' => $store->guardarNota($nfe, $xml), 'autorizada_em' => $nfe->autorizada_em ?? now()]);
+        }
+
+        return ['data' => $nfe->fresh(), 'consulta' => $res];
+    }
+
+    public function update(Nfe $nfe, Request $r)
+    {
+        abort_unless(in_array($nfe->status->value, ['rascunho', 'rejeitada']) && ! $nfe->recibo && ! $nfe->protocolo, 422, 'Somente rascunho ou rejeição confirmada sem recibo/protocolo permite edição.');
+        abort_unless((int) $r->input('empresa_id') === $nfe->cedente_id, 422, 'Empresa emitente não pode mudar.');
+
+        return DB::transaction(function () use ($nfe, $r) {
+            $response = $this->store($r);
+            $new = Nfe::findOrFail($response->getData(true)['data']['id']);
+            abort_unless($new->ambiente === $nfe->ambiente && $new->serie === $nfe->serie, 422, 'Série e ambiente devem ser preservados.');
+            $attrs = $new->getAttributes();
+            foreach (['id', 'created_at', 'updated_at', 'codigo_numerico', 'numero', 'chave_acesso', 'transmitida_em'] as $field) {
+                unset($attrs[$field]);
+            }
+            $nfe->itens()->delete();
+            $nfe->pagamentos()->delete();
+            $nfe->parcelas()->delete();
+            $nfe->forceFill($attrs + ['xml_path' => null, 'codigo_retorno' => null, 'motivo_retorno' => null, 'motivo_amigavel' => null])->save();
+            foreach (['itens', 'pagamentos', 'parcelas'] as $relation) {
+                foreach ($new->$relation as $child) {
+                    $copy = $child->getAttributes();
+                    unset($copy['id'],$copy['nfe_id'],$copy['created_at'],$copy['updated_at']);
+                    $nfe->$relation()->create($copy);
+                }
+            }
+            $new->itens()->delete();
+            $new->pagamentos()->delete();
+            $new->parcelas()->delete();
+            $new->forceDelete();
+
+            return response()->json(['data' => $nfe->fresh('itens')]);
+        });
+    }
+
+    public function transmitir(Nfe $nfe)
+    {
+        return ['data' => app(TransmitirNfeAction::class)->execute($nfe)];
+    }
+
+    public function recibo(Nfe $nfe)
+    {
+        return ['data' => app(ConsultarReciboNfeAction::class)->execute($nfe)];
+    }
+
+    public function consultar(Cedente $empresa, Request $r)
+    {
+        $d = $r->validate(['chave' => 'required|digits:44', 'ambiente' => 'required|in:homologacao,producao']);
+
+        return ['data' => app(NfeGatewayContract::class)->consultarChave($empresa->noAmbienteNfe(AmbienteNfe::from($d['ambiente'])), $d['chave'])];
+    }
+
+    public function cancelar(Nfe $nfe, Request $r)
+    {
+        $d = $r->validate(['justificativa' => 'required|string|min:15|max:255']);
+
+        return ['data' => app(CancelarNfeAction::class)->execute($nfe, $d['justificativa'], $r->user()->id)];
+    }
+
+    public function corrigir(Nfe $nfe, Request $r)
+    {
+        $d = $r->validate(['correcao' => 'required|string|min:15|max:1000']);
+
+        return ['data' => app(CartaCorrecaoNfeAction::class)->execute($nfe, $d['correcao'], $r->user()->id)];
+    }
+
+    public function xml(Nfe $nfe)
+    {
+        $xml = app(NfeXmlStorage::class)->ler($nfe->xml_path);
+        abort_unless($xml, 404, 'XML não disponível.');
+
+        return response($xml)->header('Content-Type', 'application/xml')->header('Content-Disposition', 'attachment; filename="nfe-'.$nfe->id.'.xml"');
+    }
+
+    public function danfe(Nfe $nfe)
+    {
+        return response(app(DanfeGenerator::class)->gerar($nfe))->header('Content-Type', 'application/pdf');
+    }
+
+    public function numeracao(Cedente $empresa, Request $r)
+    {
+        $d = $r->validate(['serie' => 'required|integer|between:1,999', 'ambiente' => 'required|in:homologacao,producao', 'ultima_nota_emitida' => 'required_if:_method,PUT|sometimes|integer|min:0|max:999999998']);
+        $s = app(SequenciaNfeService::class);
+        $a = AmbienteNfe::from($d['ambiente']);
+        if ($r->isMethod('PUT')) {
+            $r->validate(['ultima_nota_emitida' => 'required|integer|min:0|max:999999998']);
+            $s->definirUltimaNotaEmitida($empresa->id, $d['serie'], $a, $d['ultima_nota_emitida']);
+        }
+
+        return ['proximo_numero' => $s->espiarProximoNumero($empresa->id, $d['serie'], $a), 'buracos' => $s->buracosNaSequencia($empresa->id, $d['serie'], $a)];
+    }
+
+    public function inutilizar(Cedente $empresa, Request $r)
+    {
+        $d = $r->validate(['ambiente' => 'required|in:homologacao,producao', 'serie' => 'required|integer|between:1,999', 'numero_inicial' => 'required|integer|min:1|max:999999999', 'numero_final' => 'required|integer|gte:numero_inicial|max:999999999', 'justificativa' => 'required|string|min:15|max:255']);
+        $a = AmbienteNfe::from($d['ambiente']);
+
+        return ['data' => app(InutilizarNumeracaoAction::class)->execute($empresa->noAmbienteNfe($a), $a, $d['serie'], $d['numero_inicial'], $d['numero_final'], $d['justificativa'], $r->user()->id)];
+    }
+
+    public function manifestar(NfeRecebida $recebida, Request $r)
+    {
+        $d = $r->validate(['tipo' => ['required', Rule::enum(ManifestacaoDestinatario::class)], 'justificativa' => 'nullable|string|min:15|max:255']);
+
+        return ['data' => app(ManifestarNfeRecebidaAction::class)->execute($recebida,ManifestacaoDestinatario::from($d['tipo']),$d['justificativa'] ?? '',$r->user()->id)];
+    }
+}

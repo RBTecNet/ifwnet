@@ -1,0 +1,486 @@
+[
+  {
+    "origem": "app/NotaFiscal/Contracts/NfeGatewayContract.php",
+    "sha256": "aca7d62933ee9bb7bd37f99da6af670fa3e56352113441b906ec2739a1dbcc63"
+  },
+  {
+    "origem": "app/NotaFiscal/Gateways/SpedNfeGateway.php",
+    "sha256": "df8942cf1f7413788452792cee88befd7dbeac7458e6d695558a5388a4b523f5"
+  },
+  {
+    "origem": "app/NotaFiscal/Gateways/FakeNfeGateway.php",
+    "sha256": "909a57d0624f3c3f709abe30d90ba7294fa6ece04d5f053938aee2adbb821e4d"
+  },
+  {
+    "origem": "app/NotaFiscal/Support/RejeicoesSefaz.php",
+    "sha256": "5b26038e1055d8a25e8ec55f267d47fe64fd9533b20ded831bc49540bed0bf09"
+  },
+  {
+    "origem": "app/NotaFiscal/Support/DanfeGenerator.php",
+    "sha256": "bdeca7508cacca7ab0a86d1c95f69d81c37d384928ff1227bc78b0066ad07dcc"
+  },
+  {
+    "origem": "app/NotaFiscal/Support/CodigoTributarioIcms.php",
+    "sha256": "2f53ea822838f69eebafb0740c23502b909be4a5b542932d30f1fcef092c0100"
+  },
+  {
+    "origem": "app/NotaFiscal/Support/RegraCancelamentoNfe.php",
+    "sha256": "5e13b39db9193164d80c2b93626fa530ecdce261d95e2f0747a860f3b3f08ef6"
+  },
+  {
+    "origem": "app/NotaFiscal/Support/MensagensEmissaoNfe.php",
+    "sha256": "933fd08a0b390d4852d3a6399f161012604355a156194fa5ed0d020d113a692e"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/DocumentoNsu.php",
+    "sha256": "32ef346f911b4e21f42794bf8b6bc591db89a2b5b79bc8e2875141a23c118457"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/DocumentoDistribuido.php",
+    "sha256": "ed00a00c6366096820a8e96bce51e16b8513216591e63cef9de0f93491bcac1d"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/PendenciaCadastro.php",
+    "sha256": "b5ee91e590e4e5c29125bd08df13472b57b560d769f37c5951ebe5e0a2d3bc6f"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/RascunhoNfe.php",
+    "sha256": "7028d3016030b2ce8730314584a2c9c0c074f0aa7cbe10f7a56a59b245b23a78"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/TributacaoItem.php",
+    "sha256": "061c649bacd066d677192bfb23a12a46e55a356d3dd67e39325f44c83466ff05"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/RespostaDistribuicaoDfe.php",
+    "sha256": "dc08f836fabd09b9a0a59be05c6d008e9648ef9d0065e175b3fd875e8593ad35"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/RespostaSefaz.php",
+    "sha256": "de7f042a5b7c4b88aaf84c61c23dae37fda5dac21ec805ee9dc0e9d47fe6f213"
+  },
+  {
+    "origem": "app/NotaFiscal/DTO/TributacaoOperacao.php",
+    "sha256": "a6cf5d400bb8d742c8a57cac4d879ba7a871e648612bb3a57df63319d957076f"
+  },
+  {
+    "origem": "app/NotaFiscal/Exceptions/NfeGatewayException.php",
+    "sha256": "12cd58bfd5dc5fc5fec95967fec0177717e7682e734ee0c0da24e10dea70f669"
+  },
+  {
+    "origem": "app/NotaFiscal/Exceptions/NfeNaoEditavelException.php",
+    "sha256": "624768aa78eb0b48d89f51b4026b752559ed3cef85a39ec65d8772e9d9035e76"
+  },
+  {
+    "origem": "app/NotaFiscal/Exceptions/NumeracaoNaoPodeRetrocederException.php",
+    "sha256": "639e190464170fd69b51d3bb64c2bfa94e6f90b36830fe514e429242b2a225f1"
+  },
+  {
+    "origem": "app/NotaFiscal/Exceptions/NfeNaoPodeSerEmitidaException.php",
+    "sha256": "cee9563365e6757ca96ff4576db5c50275d22694c74e5a8aab69e32234ff34b5"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/DependenciasNfe.php",
+    "sha256": "95a1ac3281334be0eaf0a872ab1b8756a0ee746b6d5aaeb06ecef46daf785514"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/TributacaoIcmsResolver.php",
+    "sha256": "0ee8ea08e9728d122c26de864d66b0c6afacd9f28e711103cf95d1b773886b81"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/NfeXmlStorage.php",
+    "sha256": "30b4cd29af789fa38ecf79dcf481a9f17e6821bdec4bbe88fc2c188cc3639a10"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/NfeChecklistService.php",
+    "sha256": "05fe6bfd4d547ac21e9b44acfc83e1e370eeb704de9b461cccba932fcaeaeb59"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/DocumentosNsuNfe.php",
+    "sha256": "3f7a7a38d1352e2a936fe6aadd3ef16e2e6f1f87bc6e443570e94b735a12de0f"
+  },
+  {
+    "origem": "app/NotaFiscal/Services/MunicipioIbgeValidator.php",
+    "sha256": "1da98468d0fa05eb9ad8a630044e38f5f54d089a4ff2a16a7245a97f5acaad56"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/MontarNfeAction.php",
+    "sha256": "a5d4cae7e1f2ad10e33494ec40739c4c1955530420f8d3176ba8183a24fe11b5"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/InutilizarNumeracaoAction.php",
+    "sha256": "f8c317769a957f5e0df11214547e4e27d2b0f1d5857527e030258a8ca9c79b06"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/CartaCorrecaoNfeAction.php",
+    "sha256": "4894a7d63d5928bb96b540c136d50990b72798e7dd87fed13baa8774dbf12215"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/TransmitirNfeAction.php",
+    "sha256": "d1caf97a3dceb0ba88e96a0ff5486e6ecb80615a2cb8dc3926eea0378d255fcd"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/AtualizarCodigosIcmsNfeAction.php",
+    "sha256": "63151e77f6513ca2397ceb3beaceb76c6f172bd8b3135b8b5c65fa8b73b7cdf6"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/CancelarNfeAction.php",
+    "sha256": "e14012130b1e54ade0da4fe405911bdc7e189e9c0f788990ea3372a0faf2cbcb"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/PrepararNfeAction.php",
+    "sha256": "ee4f0bb8007d497eecde5dabd322dd8e6a17104e6e87e262bd8a7f8dc34a74f7"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/ManifestarNfeRecebidaAction.php",
+    "sha256": "b2b1552b3668af530bd8240fba78207b2be3120e21ab151c6056edd995d15c2f"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/SincronizarNfesRecebidasAction.php",
+    "sha256": "cf83506ff2de503cf0602c3b1c5d362c288c907e921ba03063e02d8c44ea7b37"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/ItensVendaDaCobrancaAction.php",
+    "sha256": "d4e8e3be3e9e9dd55264417234e97d4cb9dc282cb09fb126d617b76705a30ba2"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/MontarNfeDaCobrancaAction.php",
+    "sha256": "a430409dddc0a40e5b41ce5d5787eb3553572bddae610aecc1851067f5fa5e85"
+  },
+  {
+    "origem": "app/NotaFiscal/Actions/ConsultarReciboNfeAction.php",
+    "sha256": "0d208b65afac655805f9a64808c0d6469483c8e60ac2788e41a76dbaf3e9c89b"
+  },
+  {
+    "origem": "app/Enums/Fiscal/RegimeTributario.php",
+    "sha256": "e7b4820a0a8ed52c054103e63f6a3b1fde21bd8e8b628e07f7976d972956e021"
+  },
+  {
+    "origem": "app/Enums/Fiscal/OrigemMercadoria.php",
+    "sha256": "c958d1ddfe5696911d2ecc660bb94dac87ea65248ebdb8262cd9e7df87821227"
+  },
+  {
+    "origem": "app/Enums/Fiscal/ManifestacaoDestinatario.php",
+    "sha256": "d732e623960c154515eeab30606eaebe1756d60deedb597bb9b13b17647dbefa"
+  },
+  {
+    "origem": "app/Enums/Fiscal/RegimeApuracao.php",
+    "sha256": "189c4fe7f4b8cba2748cb77f84b61c3f0a6eea5bd881b9a9631ce42030a92918"
+  },
+  {
+    "origem": "app/Enums/Fiscal/AmbienteNfe.php",
+    "sha256": "08660843f09faaf8a304dbc75f8bb9b42e050cd34d27b9a949dee2f35f2d8ae2"
+  },
+  {
+    "origem": "app/Enums/Fiscal/NfeStatus.php",
+    "sha256": "80234a96b3b640d0c14a0c75435ebaea77606419c9adda904cafb3cadc55b42e"
+  },
+  {
+    "origem": "app/Enums/Fiscal/EnquadramentoRetencaoFederal.php",
+    "sha256": "cd7ea0a02a038e7bfe9e7524e70fd03c5149aaa3e774fc28b0e895d76d02bbbd"
+  },
+  {
+    "origem": "app/Enums/Fiscal/FormaPagamentoNfe.php",
+    "sha256": "ed459c7f6d44beccd838b8c7f3937678c368c864e8f482c98d46a7d237e9b2a6"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/DanfseData.php",
+    "sha256": "6ce4b4f88e2d9653a7a90ffa6dacaf8c886dbc803cc61056f0f66d1307e6386f"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/ValoresData.php",
+    "sha256": "bba3cfc57424f7b8e61a5fbb358d283552cd0385b01ddf9fec2addb787684f6c"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/IbsCbsData.php",
+    "sha256": "5c987cbf8d43ac046cba15647dde8830fe1be07b4ce0dbd39e6b0f7b00fc2362"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/DpsData.php",
+    "sha256": "eb1c049fdb38398a65f1dd3806e1d7ac8946f979d66be0209274f131001f7af8"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/ServicoData.php",
+    "sha256": "ac86b4572ee400cb6a879f98ec625a5cfe2f28e7245fd93ea06fa6b58150cf9c"
+  },
+  {
+    "origem": "app/NotaNacional/DTO/TomadorData.php",
+    "sha256": "b73baf5f7f9c92ab273fc20bcf3a65ad20eb24d6027f0766310320b0117fcb6c"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/TabelasFiscaisNfse.php",
+    "sha256": "dba39cb67cbf8a9f7254aaa2e1bbe937db77d7a20597f93b13cdf60369ce4025"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/ufs.php",
+    "sha256": "1db1f0a645558db8c764135cd6d4fd8b15ed7a6f4e48b1144c712bd5fdb9bd74"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/cindop_nfse.php",
+    "sha256": "0913d806488ba5cbc3c2d259b4b24bf0712cd5eefcdd836bdabfefdd53b97d39"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/cst_ibscbs.php",
+    "sha256": "7f4835bdc6952de3f2b7365e48a16445ebb79113cfd8cf82871b11e7493d60d7"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/enums_dps.php",
+    "sha256": "22b992f7af7e4679e80c152105a94b8865d31948942aae8acefe79ab52e4ece9"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/ctribnac.php",
+    "sha256": "08382b5851747bced8bd768d5c600bf21e51131aa4f12b7f108a1a692e18b927"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/cnbs.php",
+    "sha256": "d68dba380ac7dcc9b4ed2387c181263696a86a412c4ef2a26ab8e06e493eff0e"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/cst_indicadores_nfse.php",
+    "sha256": "4b99dc4328b3cf77fb1443bb0b18d008a7f658d2eb3fedda5b8edc343b854924"
+  },
+  {
+    "origem": "app/NotaNacional/Tabelas/Dados/cclasstrib_nfse.php",
+    "sha256": "a294e9954a6bab0f690786ff2874757ad0e7df9738d717aeb2f8e25153514b28"
+  },
+  {
+    "origem": "app/NotaNacional/Exceptions/NfseTransporteException.php",
+    "sha256": "0f5cf2516f43a02939f02cd8b55c1a7b19d3a80c4d10e40a3b9d11e494428bab"
+  },
+  {
+    "origem": "app/NotaNacional/Exceptions/NfseException.php",
+    "sha256": "6d4b2992f7cc2facd3788623f42b56ce8f5a2286c7ed988b4f95a29c64665c47"
+  },
+  {
+    "origem": "app/NotaNacional/Exceptions/NfseHttpException.php",
+    "sha256": "5b695e917622aacd92d5c7eb1b521c3be9081eea73b6670509256f23b73dc2cd"
+  },
+  {
+    "origem": "app/NotaNacional/Exceptions/NfseDuplicadaException.php",
+    "sha256": "8de5b923f24651355ff7514f3fd40e0a79988b457ca0cc6d4a6f3fd7db8bae64"
+  },
+  {
+    "origem": "app/NotaNacional/Exceptions/NfseRejeitadaException.php",
+    "sha256": "e8c071a410ad039c88f0ba4aefb4ce96c1d868c9b09749379f0c1925bf956351"
+  },
+  {
+    "origem": "app/NotaNacional/API/NotaNacionalApiClient.php",
+    "sha256": "02db2654503f0dfc987a83113dbf870db36cbac0cfad30f6a0ac23e846654a57"
+  },
+  {
+    "origem": "app/NotaNacional/Support/NfseXmlMetadataExtractor.php",
+    "sha256": "dcd5a59b97421436ea39526376b833c0a3de854b676142cdc5da7affdcb4d164"
+  },
+  {
+    "origem": "app/NotaNacional/Support/NfseRecebidaXmlParser.php",
+    "sha256": "184c2efdc600b19ea5d8c4bd19612172d978139cfe64a4cb493f18a5057d69bc"
+  },
+  {
+    "origem": "app/NotaNacional/Support/NfseTransmissaoRateLimiter.php",
+    "sha256": "b62415d80d685a6c1b10296b4c3effe0a30dcccc9d254aeb9d007212f9b87cfb"
+  },
+  {
+    "origem": "app/NotaNacional/Support/AmbienteNfse.php",
+    "sha256": "4d70cc431a5ad38f0485692225d6ed991c02917e00f670441ef8d31600b665f4"
+  },
+  {
+    "origem": "app/NotaNacional/Support/NfseProcessamentoLogger.php",
+    "sha256": "f097ceea411dc95fa94ab34e37b113450d30f3087be77351cb68bc4ab021d31f"
+  },
+  {
+    "origem": "app/NotaNacional/Support/ProvedorUrlGuard.php",
+    "sha256": "c47ae97a6229b716b919b5023000859bdec94e55186d5e765e0cc49fcde89821"
+  },
+  {
+    "origem": "app/NotaNacional/Support/DanfseDataFactory.php",
+    "sha256": "5d8313a48f00756cd4e74913a13c9a40678ecbc580f3edf1cf440b3a2191bad4"
+  },
+  {
+    "origem": "app/NotaNacional/Support/DanfsePdfGenerator.php",
+    "sha256": "0e4ec562d9ad41dcf18b164b4420bcae2d4cd9bc8411b81fafc8dea439da5cde"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/PrepararDpsAction.php",
+    "sha256": "ac901e0f68f3acfdde8f8720d1ff3e3630fa76eae92d4a70788d31f0f3860cc0"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/GerarXmlDpsAction.php",
+    "sha256": "4793c6d7448b56f4d5c23b4804cfb6d8744ee6b3dc319a5e74222d829a91d7ef"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/AssinarXmlDpsAction.php",
+    "sha256": "621c06bfc75d024547cff622b830556449e61bfd1143b67b6900c1b1a5b85c1e"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/EnviarDpsAction.php",
+    "sha256": "27d987b25faef81a28598aaa94a457fe59a9df0f2c1fa22a370b6b5890d8beb7"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/ConsultarNotaAction.php",
+    "sha256": "af3ff9de08f293b8b679aaaa86750aa98c76e9c01e95d5fd63d0ca7f160892b9"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/CancelarNfseAction.php",
+    "sha256": "d2b2ae6788856d645b158b4bbc424b28957fdb042460ef44e5be82ea6c4490c2"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/DistribuirDfeNsuAction.php",
+    "sha256": "bd37281f02332e4237fdc2a968bdc317d2d2d26f1c1f56a1e4463fdbb04c7380"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/RegistrarDfeRecebidoAction.php",
+    "sha256": "94d81669d4af7a43b5a845d97bd25a6fb4e2b9e457c39179a84cf84994a1becd"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/GerarDanfseRecebidaAction.php",
+    "sha256": "befc07aa721476e2bc9332b661b613e56edc54e3e57bb694b5924fedf0c01761"
+  },
+  {
+    "origem": "app/NotaNacional/Actions/ObterPdfNfseAction.php",
+    "sha256": "02e3cb998e66d637c0cf9cafdab862e54c4f5756f3a589ad4602e49086015a91"
+  },
+  {
+    "origem": "app/Models/Nfe.php",
+    "sha256": "edc86b32f2abeb373937b5a866b30c8b8ae577e3318d7ff6e83bab8d15b9b72a"
+  },
+  {
+    "origem": "app/Models/NfeItem.php",
+    "sha256": "c43f64f0ca64ec1b382e3e111474104ec23d0f6a2318053826764645b79dd607"
+  },
+  {
+    "origem": "app/Models/NfePagamento.php",
+    "sha256": "ba43144effa511453090f7a827a5f71ab3fa66abaaa71c83b7f57b2192a5951e"
+  },
+  {
+    "origem": "app/Models/NfeParcela.php",
+    "sha256": "c37e1069ff5998604c17b94de01326ebc4557192ca7ac7baeb257df54a4fc38d"
+  },
+  {
+    "origem": "app/Models/NfeEvento.php",
+    "sha256": "d158cee4e0d6eeeae5d51bf69a389d242c8cf0f1a5c714054fc964529630d86f"
+  },
+  {
+    "origem": "app/Models/NfeConfiguracao.php",
+    "sha256": "70194648befb17c58760d92efd255a69186c333b73ab82dfb0fa0edf8e9cefb5"
+  },
+  {
+    "origem": "app/Models/NfeNaturezaOperacao.php",
+    "sha256": "f1dc3f87d22ff9fd8d2040568d089820c3fd09c4cca210def1a9375250f95db1"
+  },
+  {
+    "origem": "app/Models/NfeNumeracao.php",
+    "sha256": "919e57a7d0899ea6f946fb5b5780d00787c37fe37adc1c1ec4569d85cfd7ce54"
+  },
+  {
+    "origem": "app/Models/NfeInutilizacao.php",
+    "sha256": "b3a1ecd53774f7719103a1a96c07fb0d9193d78748e8bcd21a173971dc6fdd9d"
+  },
+  {
+    "origem": "app/Models/NfeRecebida.php",
+    "sha256": "0695805ab01b86dab7c7034a6631dde41c1c156ad7ad5f2b7a79ccd5423fe32c"
+  },
+  {
+    "origem": "app/Models/NfeRecebidaEvento.php",
+    "sha256": "cf9a4abbc6f4d08806635109a70aa6db9b5fa11154ff4457e414db811127f1e2"
+  },
+  {
+    "origem": "app/Models/NfeNsuSincronizacao.php",
+    "sha256": "7c1fcad623f12ea61b3fb6e9887ad04d65c2617226d0ebfd64f653de7096a1c9"
+  },
+  {
+    "origem": "app/Models/Nfse.php",
+    "sha256": "078ab1ff3ccbd21d31124630a10ae4d4d1c23f7ed887fc238b3ace6ed7cd3f13"
+  },
+  {
+    "origem": "app/Models/NfseEvento.php",
+    "sha256": "7db8ee5bb4a1954e73af47e25207c6d9702efb6f54a9aa020e34914dab164f37"
+  },
+  {
+    "origem": "app/Models/NfseRecebida.php",
+    "sha256": "7dc5c03794fc9476e46c859399afd8361414a4f8eeb3550c6bfbdf7a2bc587d1"
+  },
+  {
+    "origem": "app/Models/NfseRecebidaEvento.php",
+    "sha256": "a67be31f7694e1450ba6ed5b27ecdd8c7bef3618b9ef5bd96ba63f4aee0cb4a3"
+  },
+  {
+    "origem": "app/Models/NsuSincronizacao.php",
+    "sha256": "3d0fa5a22dffe22d7d405d0b5e815b0d0311ea30644017a2a4bfc917f6de78f8"
+  },
+  {
+    "origem": "app/Models/ConfiguracaoProvedorNfse.php",
+    "sha256": "7ee0b081d567122ae2cbcc7f24e0bc00e8efe30adf51a0cc524e39e991d0899f"
+  },
+  {
+    "origem": "app/Services/Fiscal/SequenciaNfeService.php",
+    "sha256": "139a66d508616a226b40c31dc1bcacf091c4ff08eabebbd6bd6daffc0a584824"
+  },
+  {
+    "origem": "app/Support/Integracoes/EndpointsIntegracoes.php",
+    "sha256": "b4fd84f2d4aeb4de600190dd25eca0be262084c40cb6d0428f71c2d3d9879696"
+  },
+  {
+    "origem": "config/integracoes.php",
+    "sha256": "1167e47d8d9a9c2a165a09a5e94e1543811da41a9346cba8955ff3b90baa6793"
+  },
+  {
+    "origem": "config/nfse_nacional.php",
+    "sha256": "d2e1c41bc719b076401caf1ea9fc4fcd741359d421ac26fd28e56848bfd38e25"
+  },
+  {
+    "origem": "config/nfe.php",
+    "sha256": "383f0773bb3d08192fd8a9efad7e114e5473b919cc14d955297b31579ac92cbc"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_110001_create_nfe_naturezas_operacao_table.php",
+    "sha256": "b640f2e3234db1dcb53c4fac27ff88275db80655edb8a65e5b69784fb6b74c3b"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_110002_create_nfe_configuracoes_table.php",
+    "sha256": "edeefa5f1e11a1531b650e379854b7755d3b50d925eda53b641b4d438e49869f"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_110003_create_nfe_numeracoes_table.php",
+    "sha256": "2c28e6407122739f7b2d2a4433ef584e60e5867ac68bd8b0333245b4bb2fc376"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_120001_create_nfes_table.php",
+    "sha256": "6205f63f720b6b84398a0231a9733c969fd15389c1b3798ca1be7dc7a1a8ec69"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_120002_create_nfe_itens_table.php",
+    "sha256": "496024386022b8aadb00a8591c53c82883ed5ddbaa2a1b8d33f0b2afb85dd035"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_120003_create_nfe_pagamentos_table.php",
+    "sha256": "365f786041fa9e06198d2235af66935b3ea9c4cdf4ad48bfb8a2358a940717ad"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_120004_create_nfe_eventos_table.php",
+    "sha256": "92824e88aa943fb7373471e8264a7d8cc536e90f36c23f7df292950375db8302"
+  },
+  {
+    "origem": "database/migrations/2026_07_14_130001_create_nfe_recebidas_table.php",
+    "sha256": "22e1762d77a393bb48be0a97dd3b690b90a77deaac104039313e948cc025ff34"
+  },
+  {
+    "origem": "database/migrations/2026_07_08_104354_create_nfse_recebidas_table.php",
+    "sha256": "286c3cb5ad7ee6b70b37e57cbedee6de2275ddf386c40f6a80f1c31757317c9d"
+  },
+  {
+    "origem": "database/migrations/2026_07_08_104357_create_nfse_recebida_eventos_table.php",
+    "sha256": "1aa946925d311e45d6e603aefa99327bb6173fc1387c19807cbcc5111a522be2"
+  },
+  {
+    "origem": "database/migrations/2026_07_08_104359_create_nsu_sincronizacoes_table.php",
+    "sha256": "3a2e8bf0fe12e930f4f41239acb7054403c3eb2dd36b62fa8b505a473002fe77"
+  },
+  {
+    "origem": "database/migrations/2026_07_15_001309_create_nfse_eventos_table.php",
+    "sha256": "3da612bc0873310da5ae6bae1310c1b556ac6a75bcdf16b04bb9198346b351b4"
+  },
+  {
+    "origem": "database/migrations/2026_04_16_212541_create_configuracao_provedores_nfse_table.php",
+    "sha256": "ba0515774312d86517308b6ddab512ce051ab5c919092f99c66ee078f33a6fe7"
+  }
+]
