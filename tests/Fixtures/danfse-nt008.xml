@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+    <infNFSe Id="NFS35503080000000000000000000000000000000000000001234">
+        <xLocEmi>São Paulo</xLocEmi>
+        <xLocPrestacao>São Paulo</xLocPrestacao>
+        <nNFSe>1248</nNFSe>
+        <cLocIncid>3550308</cLocIncid>
+        <xLocIncid>São Paulo</xLocIncid>
+        <xTribNac>Suporte técnico em informática</xTribNac>
+        <xTribMun>Suporte técnico em sistemas</xTribMun>
+        <ambGer>2</ambGer>
+        <cStat>100</cStat>
+        <dhProc>2026-11-21T14:35:42-03:00</dhProc>
+        <emit>
+            <CNPJ>00000000000100</CNPJ>
+            <IM>123456</IM>
+            <xNome>Prestadora Horizonte Ltda.</xNome>
+            <enderNac>
+                <xLgr>Rua Exemplo</xLgr>
+                <nro>100</nro>
+                <xCpl>Sala 4</xCpl>
+                <xBairro>Centro</xBairro>
+                <cMun>3550308</cMun>
+                <UF>SP</UF>
+                <CEP>01001000</CEP>
+            </enderNac>
+            <fone>1100000001</fone>
+            <email>fiscal.horizonte@example.test</email>
+        </emit>
+        <valores>
+            <vBC>2400.00</vBC>
+            <pAliqAplic>2.00</pAliqAplic>
+            <vISSQN>48.00</vISSQN>
+            <vTotalRet>195.60</vTotalRet>
+            <vLiq>2204.40</vLiq>
+        </valores>
+        <xOutInf>Exemplo demonstrativo com dados fictícios.</xOutInf>
+        <IBSCBS>
+            <cLocalidadeIncid>3550308</cLocalidadeIncid>
+            <xLocalidadeIncid>São Paulo</xLocalidadeIncid>
+            <valores>
+                <vBC>2264.40</vBC>
+                <uf>
+                    <pIBSUF>0.10</pIBSUF>
+                    <pAliqEfetUF>0.10</pAliqEfetUF>
+                </uf>
+                <mun>
+                    <pIBSMun>0.00</pIBSMun>
+                    <pAliqEfetMun>0.00</pAliqEfetMun>
+                </mun>
+                <fed>
+                    <pCBS>0.90</pCBS>
+                    <pAliqEfetCBS>0.90</pAliqEfetCBS>
+                </fed>
+            </valores>
+            <totCIBS>
+                <vTotNF>2204.40</vTotNF>
+                <gIBS>
+                    <vIBSTot>2.26</vIBSTot>
+                    <gIBSUFTot><vIBSUF>2.26</vIBSUF></gIBSUFTot>
+                    <gIBSMunTot><vIBSMun>0.00</vIBSMun></gIBSMunTot>
+                </gIBS>
+                <gCBS><vCBS>20.38</vCBS></gCBS>
+            </totCIBS>
+        </IBSCBS>
+        <DPS versao="1.01">
+            <infDPS>
+                <tpAmb>2</tpAmb>
+                <dhEmi>2026-11-21T14:20:10-03:00</dhEmi>
+                <serie>00001</serie>
+                <nDPS>6832</nDPS>
+                <dCompet>2026-11-20</dCompet>
+                <tpEmit>1</tpEmit>
+                <cLocEmi>3550308</cLocEmi>
+                <prest>
+                    <CNPJ>00000000000100</CNPJ>
+                    <regTrib>
+                        <opSimpNac>1</opSimpNac>
+                        <regEspTrib>0</regEspTrib>
+                    </regTrib>
+                </prest>
+                <toma>
+                    <CNPJ>00000000000200</CNPJ>
+                    <IM>234567</IM>
+                    <xNome>Comercial Estação Ltda.</xNome>
+                    <end>
+                        <endNac><cMun>3550308</cMun><CEP>01002000</CEP></endNac>
+                        <xLgr>Rua Modelo</xLgr><nro>250</nro><xBairro>Centro</xBairro>
+                    </end>
+                    <fone>1100000002</fone>
+                    <email>fiscal.estacao@example.test</email>
+                </toma>
+                <interm>
+                    <CNPJ>00000000000300</CNPJ>
+                    <IM>345678</IM>
+                    <xNome>Intermediação Ponte Ltda.</xNome>
+                    <end>
+                        <endNac><cMun>3550308</cMun><CEP>01003000</CEP></endNac>
+                        <xLgr>Rua Ilustrativa</xLgr><nro>18</nro><xBairro>Centro</xBairro>
+                    </end>
+                    <fone>1100000003</fone>
+                    <email>operacoes.ponte@example.test</email>
+                </interm>
+                <serv>
+                    <locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest>
+                    <cServ>
+                        <cTribNac>010701</cTribNac>
+                        <cTribMun>001</cTribMun>
+                        <xDescServ>Suporte técnico remoto aos sistemas de atendimento e faturamento durante novembro de 2026.
+Foram realizadas atualizações de ambiente, revisão das rotinas de backup e correção de chamados conforme a proposta de serviço.
+Período de referência: 1 a 20 de novembro de 2026.</xDescServ>
+                        <cNBS>115061000</cNBS>
+                    </cServ>
+                    <infoCompl>
+                        <docRef>CONTRATO-DEMO-2026-11</docRef>
+                        <xPed>PED-0042</xPed>
+                        <gItemPed><xItemPed>01</xItemPed><xItemPed>02</xItemPed></gItemPed>
+                        <xInfComp>Pagamento por transferência em 30 dias, conforme contrato de exemplo.</xInfComp>
+                    </infoCompl>
+                </serv>
+                <valores>
+                    <vServPrest><vServ>2480.00</vServ></vServPrest>
+                    <vDescCondIncond><vDescIncond>80.00</vDescIncond></vDescCondIncond>
+                    <trib>
+                        <tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN></tribMun>
+                        <tribFed>
+                            <piscofins><vPis>15.60</vPis><vCofins>72.00</vCofins><tpRetPisCofins>1</tpRetPisCofins></piscofins>
+                            <vRetIRRF>36.00</vRetIRRF>
+                            <vRetCSLL>24.00</vRetCSLL>
+                        </tribFed>
+                        <totTrib>
+                            <pTotTrib><pTotTribFed>9.25</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>2.00</pTotTribMun></pTotTrib>
+                        </totTrib>
+                    </trib>
+                </valores>
+                <IBSCBS>
+                    <finNFSe>0</finNFSe>
+                    <cIndOp>030101</cIndOp>
+                    <indDest>1</indDest>
+                    <dest>
+                        <CNPJ>00000000000400</CNPJ>
+                        <xNome>Operações Farol Ltda.</xNome>
+                        <end>
+                            <endNac><cMun>3550308</cMun><CEP>01004000</CEP></endNac>
+                            <xLgr>Rua Demonstração</xLgr><nro>56</nro><xBairro>Centro</xBairro>
+                        </end>
+                        <fone>1100000004</fone>
+                        <email>recebimento.farol@example.test</email>
+                    </dest>
+                    <valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores>
+                </IBSCBS>
+            </infDPS>
+        </DPS>
+    </infNFSe>
+</NFSe>

@@ -13,6 +13,7 @@ use App\Models\Nfe;
 use App\Models\NfeConfiguracao;
 use App\Models\NfeNaturezaOperacao;
 use App\Models\Nfse;
+use App\Models\NfseRecebida;
 use App\Models\Produto;
 use App\Models\User;
 use App\NotaFiscal\Actions\PrepararNfeAction;
@@ -21,6 +22,7 @@ use App\NotaFiscal\DTO\RespostaDistribuicaoDfe;
 use App\NotaFiscal\DTO\RespostaSefaz;
 use App\NotaFiscal\Gateways\SpedNfeGateway;
 use App\NotaFiscal\Support\CodigoTributarioIcms;
+use App\NotaNacional\Actions\ObterPdfNfseAction;
 use App\NotaNacional\Support\AmbienteNfse;
 use App\Services\Fiscal\SequenciaNfeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -144,6 +146,94 @@ class FiscalApiTest extends TestCase
         $r = $this->get('/api/v1/nfses/'.$id.'/danfse')->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $r->getContent());
         Http::assertNothingSent();
+    }
+
+    public function test_nfse_pdf_renders_nt008_fields_from_authorized_xml(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $id = $this->postJson('/api/v1/nfses', $this->nfsePayload($empresa), ['Idempotency-Key' => 'danfse-nt008'])->assertCreated()->json('data.id');
+        Nfse::findOrFail($id)->update([
+            'status' => Nfse::STATUS_AUTORIZADA,
+            'chave_acesso' => str_repeat('1', 50),
+            'ambiente' => 'producao',
+            'prestador_razao_social' => 'Cadastro alterado',
+            'valor_servico' => '9999.99',
+            'xml_nfse' => file_get_contents(base_path('tests/Fixtures/danfse-nt008.xml')),
+        ]);
+
+        $pdf = $this->get('/api/v1/nfses/'.$id.'/danfse')->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->getContent();
+
+        foreach ([
+            'NFS-e SEM VALIDADE JURÍDICA', 'Prestadora Horizonte Ltda.', 'Operações Farol Ltda.',
+            'Intermediação Ponte Ltda.', 'Suporte técnico em sistemas', '20/11/2026', '21/11/2026 14:35:42',
+            '21/11/2026 14:20:10', 'Retido pelo Tomador', 'R$ 2.400,00', 'R$ 111,60', 'R$ 195,60',
+            'R$ 2.204,40', 'R$ 22,64', '000 / 000001', '030101 / 3550308 / São Paulo / SP',
+            '9,25%', 'Item Ped.: 01, 02',
+        ] as $texto) {
+            $this->assertStringContainsString(iconv('UTF-8', 'Windows-1252', $texto), $pdf);
+        }
+        $this->assertStringNotContainsString('Cadastro alterado', $pdf);
+        $this->assertStringNotContainsString('R$ 9.999,99', $pdf);
+        Http::assertNothingSent();
+    }
+
+    public function test_received_nfse_pdf_marks_cancellation_and_compacts_empty_sections(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $xml = new \DOMDocument;
+        $xml->load(base_path('tests/Fixtures/danfse-nt008.xml'));
+        $xml->getElementsByTagName('tpAmb')->item(0)->textContent = '1';
+        $xml->getElementsByTagName('dCompet')->item(0)->textContent = '2027-01-01';
+        $xml->getElementsByTagName('tribISSQN')->item(0)->textContent = '4';
+        $xml->getElementsByTagName('interm')->item(0)->remove();
+        $xml->getElementsByTagName('dest')->item(0)->remove();
+        $indicadorDestinatario = $xml->getElementsByTagName('indDest')->item(0);
+        $indicadorDestinatario->textContent = '0';
+        $xml->getElementsByTagName('infDPS')->item(0)->appendChild($indicadorDestinatario);
+        $nota = NfseRecebida::create([
+            'cedente_id' => $empresa->id,
+            'nsu' => 1,
+            'chave_acesso' => str_repeat('1', 50),
+            'direcao' => NfseRecebida::DIRECAO_TOMADA,
+            'situacao' => NfseRecebida::SITUACAO_CANCELADA,
+            'prestador_documento' => '00000000000100',
+            'xml' => $xml->saveXML(),
+        ]);
+
+        $pdf = $this->get('/api/v1/recebidas/nfse/'.$nota->id.'/pdf')->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')->getContent();
+
+        $this->assertMatchesRegularExpression('/q 0\.70711 0\.70711 -0\.70711 0\.70711 [^\n]+ cm\n[^\n]*\(CANCELADA\)/', $pdf);
+        foreach ([
+            'O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO',
+            'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e',
+            'OPERAÇÃO NÃO SUJEITA AO ISSQN',
+        ] as $texto) {
+            $this->assertStringContainsString(iconv('UTF-8', 'Windows-1252', $texto), $pdf);
+        }
+        $this->assertStringNotContainsString(iconv('UTF-8', 'Windows-1252', 'NFS-e SEM VALIDADE JURÍDICA'), $pdf);
+        $this->assertStringNotContainsString(iconv('UTF-8', 'Windows-1252', 'PIS - Débito Apuração Própria'), $pdf);
+        Http::assertNothingSent();
+    }
+
+    public function test_nfse_pdf_storage_replaces_legacy_layout_for_known_notes(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $id = $this->postJson('/api/v1/nfses', $this->nfsePayload($empresa), ['Idempotency-Key' => 'danfse-cache'])->assertCreated()->json('data.id');
+        $chave = str_repeat('1', 50);
+        $nfse = Nfse::findOrFail($id);
+        $nfse->update(['status' => Nfse::STATUS_AUTORIZADA, 'chave_acesso' => $chave, 'numero_nfse' => '1']);
+        Storage::disk('local')->put('nfse/'.$chave.'.pdf', 'PDF legado');
+
+        $caminho = app(ObterPdfNfseAction::class)->execute($chave);
+
+        $pdf = file_get_contents($caminho);
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertStringContainsString('VALOR TOTAL DA NFS-E', $pdf);
     }
 
     public function test_nfe_draft_and_transmission_with_fake_gateway(): void
@@ -305,6 +395,6 @@ class FiscalApiTest extends TestCase
         $this->login();
         $this->postJson('/api/v1/catalogos/produtos', ['nome' => 'Item', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0, 'cst_csosn' => '400'], ['Idempotency-Key' => 'product-override-1'])->assertCreated();
         $p = Produto::first();
-        $this->assertSame('400', CodigoTributarioIcms::doProduto($p,NfeNaturezaOperacao::first(),false));
+        $this->assertSame('400', CodigoTributarioIcms::doProduto($p, NfeNaturezaOperacao::first(), false));
     }
 }
