@@ -1114,6 +1114,14 @@
                     "type": "string",
                     "minLength": 15,
                     "maxLength": 255
+                  },
+                  "modelo": {
+                    "type": "integer",
+                    "enum": [
+                      55,
+                      65
+                    ],
+                    "default": 55
                   }
                 },
                 "required": [
@@ -1143,6 +1151,17 @@
             "required": true,
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                55,
+                65
+              ]
             }
           },
           {
@@ -1273,6 +1292,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 999999998
+                  },
+                  "modelo": {
+                    "type": "integer",
+                    "enum": [
+                      55,
+                      65
+                    ],
+                    "default": 55
                   }
                 },
                 "required": [
@@ -1727,6 +1754,175 @@
         }
       }
     },
+    "/nfces": {
+      "post": {
+        "summary": "Preparar NFC-e modelo 65",
+        "tags": [
+          "Nfe"
+        ],
+        "operationId": "NfeController_store_post__nfces",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Nfce"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nfces/{nfce}/converter-em-nfe": {
+      "post": {
+        "summary": "Preparar NF-e a partir da NFC-e de uma venda presencial",
+        "tags": [
+          "Nfe"
+        ],
+        "operationId": "NfeController_converter_post__nfces__nfce__converter_em_nfe",
+        "parameters": [
+          {
+            "name": "nfce",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cliente_id": {
+                    "type": "integer",
+                    "description": "Obrigatório se a NFC-e não identifica o comprador."
+                  },
+                  "cancelar_nfce": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Confirma a solicitação de cancelamento da NFC-e autorizada."
+                  },
+                  "sem_circulacao": {
+                    "type": "boolean"
+                  },
+                  "justificativa": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 255
+                  }
+                },
+                "required": [],
+                "if": {
+                  "required": [
+                    "cancelar_nfce"
+                  ],
+                  "properties": {
+                    "cancelar_nfce": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "sem_circulacao",
+                    "justificativa"
+                  ],
+                  "properties": {
+                    "sem_circulacao": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nfes": {
       "get": {
         "summary": "Listar",
@@ -1748,6 +1944,17 @@
             "in": "query",
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                55,
+                65
+              ]
             }
           }
         ],
@@ -1832,7 +2039,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Nfe"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Nfe"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Nfce"
+                  }
+                ]
               }
             }
           }
@@ -1945,7 +2159,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Nfe"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Nfe"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Nfce"
+                  }
+                ]
               }
             }
           }
@@ -2368,6 +2589,95 @@
         }
       }
     },
+    "/nfes/{nfe}/whatsapp": {
+      "post": {
+        "summary": "Enviar NF-e ou NFC-e pelo WhatsApp",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_nfe_post__nfes__nfe__whatsapp",
+        "parameters": [
+          {
+            "name": "nfe",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "telefone": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{7,14}$"
+                  },
+                  "formato": {
+                    "type": "string",
+                    "enum": [
+                      "pdf",
+                      "xml"
+                    ]
+                  },
+                  "legenda": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "telefone",
+                  "formato"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/nfes/{nfe}/xml": {
       "get": {
         "summary": "Baixar XML",
@@ -2477,6 +2787,126 @@
           "Nfse"
         ],
         "operationId": "NfseController_store_post__nfses",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Nfse"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nfses/1.01": {
+      "post": {
+        "summary": "Preparar e assinar DPS 1.01",
+        "tags": [
+          "Nfse"
+        ],
+        "operationId": "NfseController_store_post__nfses_1_01",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Nfse"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nfses/1.02": {
+      "post": {
+        "summary": "Preparar e assinar DPS 1.02",
+        "tags": [
+          "Nfse"
+        ],
+        "operationId": "NfseController_store_post__nfses_1_02",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2988,6 +3418,95 @@
         }
       }
     },
+    "/nfses/{nfse}/whatsapp": {
+      "post": {
+        "summary": "Enviar NFS-e pelo WhatsApp",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_nfse_post__nfses__nfse__whatsapp",
+        "parameters": [
+          {
+            "name": "nfse",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "telefone": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{7,14}$"
+                  },
+                  "formato": {
+                    "type": "string",
+                    "enum": [
+                      "pdf",
+                      "xml"
+                    ]
+                  },
+                  "legenda": {
+                    "type": "string",
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "telefone",
+                  "formato"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/nfses/{nfse}/xml": {
       "get": {
         "summary": "Baixar XML",
@@ -3339,6 +3858,218 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/whatsapp/conectar": {
+      "post": {
+        "summary": "Conectar ao WhatsApp",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_conectar_post__whatsapp_conectar",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatsapp/mensagens": {
+      "post": {
+        "summary": "Enviar mensagem pelo WhatsApp",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_mensagem_post__whatsapp_mensagens",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "telefone": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{7,14}$"
+                  },
+                  "mensagem": {
+                    "type": "string",
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "telefone",
+                  "mensagem"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatsapp/qr": {
+      "get": {
+        "summary": "Obter QR Code de pareamento",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_qr_get__whatsapp_qr",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/whatsapp/status": {
+      "get": {
+        "summary": "Consultar conexão do WhatsApp",
+        "tags": [
+          "WhatsApp"
+        ],
+        "operationId": "WhatsAppController_status_get__whatsapp_status",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
@@ -3785,6 +4516,13 @@
           "chave_referenciada": {
             "type": "string",
             "pattern": "^\\d{44}$"
+          },
+          "modelo": {
+            "type": "integer",
+            "enum": [
+              55
+            ],
+            "default": 55
           }
         },
         "required": [
@@ -3867,19 +4605,47 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "pattern": "^\\d{3}$"
               },
               "codigo_nbs": {
                 "type": "string"
               },
               "codigo_municipio_prestacao": {
                 "type": "string"
+              },
+              "tributacao_issqn": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  3,
+                  4
+                ]
+              },
+              "pais_resultado": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "obra": {
+                "type": "object",
+                "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+              },
+              "evento": {
+                "type": "object",
+                "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+              },
+              "comercio_exterior": {
+                "type": "object",
+                "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+              },
+              "informacoes_complementares": {
+                "type": "object",
+                "description": "Campos do grupo correspondente no XSD da DPS selecionada."
               }
             },
             "required": [
               "descricao",
               "codigo_tributacao_nacional",
-              "codigo_tributacao_municipal",
               "codigo_nbs",
               "codigo_municipio_prestacao"
             ]
@@ -3901,13 +4667,57 @@
                 "type": "string"
               },
               "indicador_operacao": {
-                "type": "string"
+                "type": "string",
+                "description": "Obrigatório na versão 1.01 e quando o CST exige tributação na versão 1.02."
+              },
+              "consumo_pessoal": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1
+                ]
+              },
+              "imovel": {
+                "type": "object"
+              },
+              "condominios": {
+                "type": "object"
+              },
+              "tributacao": {
+                "type": "object"
+              },
+              "bens_moveis": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1000,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cNCMBemMovel": {
+                      "type": "string",
+                      "pattern": "^\\d{8}$"
+                    },
+                    "xNCMBemMovel": {
+                      "type": "string",
+                      "maxLength": 150
+                    },
+                    "qtdNCMBemMovel": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 999
+                    }
+                  },
+                  "required": [
+                    "cNCMBemMovel",
+                    "xNCMBemMovel",
+                    "qtdNCMBemMovel"
+                  ]
+                }
               }
             },
             "required": [
               "classificacao_tributaria",
-              "situacao_tributaria",
-              "indicador_operacao"
+              "situacao_tributaria"
             ]
           },
           "substituicao": {
@@ -3934,6 +4744,66 @@
               "codigo_motivo",
               "motivo"
             ]
+          },
+          "destinatario": {
+            "type": "object",
+            "properties": {
+              "documento": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "telefone": {
+                "type": "string"
+              },
+              "logradouro": {
+                "type": "string"
+              },
+              "numero": {
+                "type": "string"
+              },
+              "complemento": {
+                "type": "string"
+              },
+              "bairro": {
+                "type": "string"
+              },
+              "codigo_municipio": {
+                "type": "string"
+              },
+              "cep": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "documento",
+              "nome",
+              "logradouro",
+              "numero",
+              "bairro",
+              "codigo_municipio",
+              "cep"
+            ]
+          },
+          "tributos_aproximados": {
+            "type": "object",
+            "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+          },
+          "tributos_federais": {
+            "type": "object",
+            "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+          },
+          "descontos": {
+            "type": "object",
+            "description": "Campos do grupo correspondente no XSD da DPS selecionada."
+          },
+          "ajuste_base_calculo": {
+            "type": "object",
+            "description": "Campos do grupo correspondente no XSD da DPS selecionada."
           }
         },
         "required": [
@@ -3944,6 +4814,110 @@
           "servico",
           "valor_servico",
           "iss_retido"
+        ]
+      },
+      "Nfce": {
+        "type": "object",
+        "properties": {
+          "empresa_id": {
+            "type": "integer"
+          },
+          "cliente_id": {
+            "type": "integer"
+          },
+          "natureza_operacao_id": {
+            "type": "integer"
+          },
+          "itens": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 990,
+            "items": {
+              "type": "object",
+              "properties": {
+                "produto_id": {
+                  "type": "integer"
+                },
+                "quantidade": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "valor_unitario": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "desconto": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "produto_id",
+                "quantidade",
+                "valor_unitario"
+              ]
+            }
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "15",
+              "17",
+              "18",
+              "90"
+            ]
+          },
+          "modelo": {
+            "type": "integer",
+            "enum": [
+              65
+            ]
+          },
+          "serie_nfce": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "integracao": {
+            "type": "object",
+            "properties": {
+              "tpIntegra": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2
+                ]
+              },
+              "CNPJ": {
+                "type": "string"
+              },
+              "tBand": {
+                "type": "string"
+              },
+              "cAut": {
+                "type": "string"
+              },
+              "CNPJReceb": {
+                "type": "string"
+              },
+              "idTermPag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tpIntegra"
+            ]
+          }
+        },
+        "required": [
+          "empresa_id",
+          "natureza_operacao_id",
+          "itens",
+          "forma_pagamento"
         ]
       }
     }

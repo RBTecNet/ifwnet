@@ -8,6 +8,7 @@ use App\Http\Controllers\NfeController;
 use App\Http\Controllers\NfseController;
 use App\Http\Controllers\NsuController;
 use App\Http\Controllers\OperationController;
+use App\Http\Controllers\WhatsAppController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -20,6 +21,8 @@ Route::prefix('v1')->group(function () {
         Route::get('empresas/{empresa}/dfe/{tipo}', [NsuController::class, 'inbox']);
         Route::get('dfe/{id}/conteudo', [NsuController::class, 'envelope']);
         Route::get('tabelas-fiscais/{tabela}', [FiscalTablesController::class, 'show']);
+        Route::get('whatsapp/status', [WhatsAppController::class, 'status']);
+        Route::get('whatsapp/qr', [WhatsAppController::class, 'qr']);
         Route::get('operacoes', [OperationController::class, 'index']);
         Route::get('catalogos/{catalog}', [CatalogController::class, 'index']);
         Route::get('catalogos/{catalog}/{id}', [CatalogController::class, 'show']);
@@ -38,6 +41,10 @@ Route::prefix('v1')->group(function () {
         Route::get('empresas/{empresa}/recebidas/{tipo}', [NsuController::class, 'recebidas']);
         Route::get('recebidas/{tipo}/{id}/{formato?}', [NsuController::class, 'documento']);
         Route::middleware('fiscal.operation')->group(function () {
+            Route::post('whatsapp/conectar', [WhatsAppController::class, 'conectar']);
+            Route::post('whatsapp/mensagens', [WhatsAppController::class, 'mensagem']);
+            Route::post('nfes/{nfe}/whatsapp', [WhatsAppController::class, 'nfe']);
+            Route::post('nfses/{nfse}/whatsapp', [WhatsAppController::class, 'nfse']);
             Route::post('lotes', [BatchController::class, 'store']);
             Route::post('catalogos/{catalog}', [CatalogController::class, 'save']);
             Route::put('catalogos/{catalog}/{id}', [CatalogController::class, 'save']);
@@ -48,6 +55,8 @@ Route::prefix('v1')->group(function () {
             Route::post('empresas/{empresa}/nfe/consulta', [NfeController::class, 'consultar']);
             Route::post('empresas/{empresa}/nfe/inutilizacoes', [NfeController::class, 'inutilizar']);
             Route::post('nfes', [NfeController::class, 'store']);
+            Route::post('nfces', [NfeController::class, 'store'])->defaults('modelo', 65);
+            Route::post('nfces/{nfce}/converter-em-nfe', [NfeController::class, 'converter']);
             Route::post('nfes/{nfe}/reconciliar', [NfeController::class, 'reconciliar']);
             Route::put('nfes/{nfe}', [NfeController::class, 'update']);
             Route::post('nfes/{nfe}/transmitir', [NfeController::class, 'transmitir']);
@@ -56,12 +65,14 @@ Route::prefix('v1')->group(function () {
             Route::post('nfes/{nfe}/carta-correcao', [NfeController::class, 'corrigir']);
             Route::post('recebidas/nfe/{recebida}/manifestar', [NfeController::class, 'manifestar']);
             Route::post('nfses', [NfseController::class, 'store']);
+            Route::post('nfses/1.01', [NfseController::class, 'store'])->defaults('versao', '1.01');
+            Route::post('nfses/1.02', [NfseController::class, 'store'])->defaults('versao', '1.02');
             Route::put('nfses/{nfse}', [NfseController::class, 'update']);
             Route::post('nfses/{nfse}/transmitir', [NfseController::class, 'transmitir']);
             Route::post('nfses/{nfse}/consultar', [NfseController::class, 'consultar']);
             Route::post('nfses/{nfse}/cancelar', [NfseController::class, 'cancelar']);
-            Route::post('nfses/{nfse}/substituir',[NfseController::class, 'substituir']);
-            Route::post('empresas/{empresa}/nsu/{tipo}/sincronizar',[NsuController::class, 'sincronizar']);
+            Route::post('nfses/{nfse}/substituir', [NfseController::class, 'substituir']);
+            Route::post('empresas/{empresa}/nsu/{tipo}/sincronizar', [NsuController::class, 'sincronizar']);
         });
     });
 });

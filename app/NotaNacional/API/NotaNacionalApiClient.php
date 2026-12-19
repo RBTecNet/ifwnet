@@ -39,13 +39,13 @@ class NotaNacionalApiClient
     /**
      * Cria uma instância do client configurada com o certificado do Cedente e configurações do banco.
      */
-    public static function forCedente(Cedente $cedente, Factory $http, ?string $ambiente = null): self
+    public static function forCedente(Cedente $cedente, Factory $http, ?string $ambiente = null, ?string $versao = null): self
     {
         $cedente->loadMissing('fiscal');
         $fiscal = $cedente->fiscal;
         $ambiente ??= AmbienteNfse::paraCedente($cedente);
 
-        $config = array_merge(config('nfse_nacional', []), EndpointsIntegracoes::nfse($ambiente));
+        $config = array_merge(config('nfse_nacional', []), EndpointsIntegracoes::nfse($ambiente, $versao ?? config('nfse_nacional.versoes_padrao.'.$ambiente)));
         $config['ambiente'] = $ambiente;
 
         if ($fiscal instanceof Fiscal && $fiscal->possuiCertificadoValido()) {

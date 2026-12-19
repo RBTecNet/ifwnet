@@ -25,7 +25,7 @@ class ConsultarNotaAction
             ->where('chave_acesso', $chaveAcesso)
             ->firstOrFail();
         $cedente = $this->resolverCedente($nfse);
-        $retorno = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente))
+        $retorno = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente), $nfse->versao_schema ?? '1.01')
             ->getSefin('/nfse/'.$chaveAcesso);
         $xmlNfse = $this->resolverXmlNfse($retorno, $nfse->xml_nfse);
         $xmlMetadata = $this->xmlMetadataExtractor->extract($xmlNfse);

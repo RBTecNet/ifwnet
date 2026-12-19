@@ -40,7 +40,7 @@ class EnviarDpsAction
             throw new RuntimeException('xml_assinado ausente na NFS-e. Execute AssinarXmlDpsAction antes de enviar.');
         }
 
-        $client = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente));
+        $client = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente), $nfse->versao_schema ?? '1.01');
 
         $loteB64 = $this->compactarParaBase64($xmlAssinado);
         $payload = [

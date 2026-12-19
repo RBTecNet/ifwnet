@@ -14,6 +14,12 @@ return [
     |
     */
 
+    'wuzapi' => [
+        'url' => env('WUZAPI_URL'),
+        'token' => env('WUZAPI_TOKEN'),
+        'timeout' => max(1, min(60, (int) env('WUZAPI_TIMEOUT', 30))),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

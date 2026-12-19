@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Enums\Fiscal\AmbienteNfe;
 use App\Enums\Fiscal\FormaPagamentoNfe;
 use App\Enums\Fiscal\ManifestacaoDestinatario;
+use App\Enums\Fiscal\NfeStatus;
 use App\Models\Cedente;
 use App\Models\Nfe;
 use App\Models\NfeRecebida;
 use App\NotaFiscal\Actions\CancelarNfeAction;
 use App\NotaFiscal\Actions\CartaCorrecaoNfeAction;
 use App\NotaFiscal\Actions\ConsultarReciboNfeAction;
+use App\NotaFiscal\Actions\ConverterNfceEmNfeAction;
 use App\NotaFiscal\Actions\InutilizarNumeracaoAction;
 use App\NotaFiscal\Actions\ManifestarNfeRecebidaAction;
 use App\NotaFiscal\Actions\MontarNfeAction;
@@ -20,6 +22,7 @@ use App\NotaFiscal\DTO\RascunhoNfe;
 use App\NotaFiscal\Services\NfeXmlStorage;
 use App\NotaFiscal\Support\DanfeGenerator;
 use App\Services\Fiscal\SequenciaNfeService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -29,7 +32,9 @@ class NfeController
 {
     public function index(Request $r)
     {
-        return Nfe::when($r->filled('empresa_id'), fn ($q) => $q->where('cedente_id', $r->integer('empresa_id')))->orderByDesc('id')->paginate(20);
+        $r->validate(['modelo' => 'sometimes|integer|in:55,65']);
+
+        return Nfe::when($r->filled('modelo'), fn ($q) => $q->where('modelo', $r->integer('modelo')))->when($r->filled('empresa_id'), fn ($q) => $q->where('cedente_id', $r->integer('empresa_id')))->orderByDesc('id')->paginate(20);
     }
 
     public function show(Nfe $nfe)
@@ -37,9 +42,44 @@ class NfeController
         return ['data' => $nfe->load('itens', 'pagamentos', 'parcelas', 'eventos')];
     }
 
-    public function store(Request $r)
+    public function store(Request $r, ?int $modelo = null, ?int $serie = null): JsonResponse
     {
-        $d = $r->validate(['empresa_id' => 'required|exists:cedentes,id', 'cliente_id' => 'required|exists:clientes,id', 'natureza_operacao_id' => 'required|exists:nfe_naturezas_operacao,id', 'itens' => 'required|array|min:1|max:990', 'itens.*.produto_id' => 'required|exists:produtos,id', 'itens.*.quantidade' => 'required|numeric|gt:0', 'itens.*.valor_unitario' => 'required|numeric|gt:0', 'itens.*.desconto' => 'sometimes|numeric|min:0', 'forma_pagamento' => ['required', Rule::enum(FormaPagamentoNfe::class)], 'a_prazo' => 'sometimes|boolean', 'parcelas' => 'required_if:a_prazo,true|array', 'parcelas.*.vencimento' => 'required|date_format:Y-m-d', 'parcelas.*.valor' => 'required|numeric|gt:0', 'valor_frete' => 'sometimes|numeric|min:0', 'modalidade_frete' => 'sometimes|integer|in:0,1,2,3,4,9', 'chave_referenciada' => 'nullable|digits:44']);
+        $modelo ??= $r->integer('modelo', 55);
+        $nfce = $modelo === 65;
+        $d = $r->validate([
+            'modelo' => ['sometimes', 'integer', 'in:55,65', Rule::in([$modelo])],
+            'serie_nfce' => $nfce ? 'sometimes|integer|between:1,999' : 'prohibited',
+            'empresa_id' => 'required|exists:cedentes,id',
+            'cliente_id' => ($nfce ? 'nullable' : 'required').'|exists:clientes,id',
+            'natureza_operacao_id' => 'required|exists:nfe_naturezas_operacao,id',
+            'itens' => 'required|array|min:1|max:990',
+            'itens.*.produto_id' => 'required|exists:produtos,id',
+            'itens.*.quantidade' => 'required|numeric|gt:0',
+            'itens.*.valor_unitario' => 'required|numeric|gt:0',
+            'itens.*.desconto' => 'sometimes|numeric|min:0',
+            'forma_pagamento' => ['required', Rule::enum(FormaPagamentoNfe::class)],
+            'integracao' => $nfce ? 'required_if:forma_pagamento,03,04|array:tpIntegra,CNPJ,tBand,cAut,CNPJReceb,idTermPag|min:1' : 'prohibited',
+            'integracao.tpIntegra' => 'required_with:integracao|in:1,2',
+            'integracao.CNPJ' => 'required_if:integracao.tpIntegra,1|digits:14',
+            'integracao.tBand' => 'sometimes|digits:2',
+            'integracao.cAut' => 'required_if:integracao.tpIntegra,1|string|max:128',
+            'integracao.CNPJReceb' => 'sometimes|digits:14',
+            'integracao.idTermPag' => 'sometimes|string|max:40',
+            'a_prazo' => 'sometimes|boolean',
+            'parcelas' => 'required_if:a_prazo,true|array',
+            'parcelas.*.vencimento' => 'required|date_format:Y-m-d',
+            'parcelas.*.valor' => 'required|numeric|gt:0',
+            'valor_frete' => 'sometimes|numeric|min:0',
+            'modalidade_frete' => 'sometimes|integer|in:0,1,2,3,4,9',
+            'chave_referenciada' => 'nullable|digits:44',
+        ]);
+        if ($nfce) {
+            abort_if(isset($d['integracao']) && ! in_array($d['forma_pagamento'], ['03', '04', '17'], true), 422,
+                'A integração de pagamento da NFC-e exige cartão ou PIX.');
+            abort_if(($d['a_prazo'] ?? false) || ! empty($d['parcelas']) || isset($d['chave_referenciada'])
+                || ($d['valor_frete'] ?? 0) > 0 || ($d['modalidade_frete'] ?? 9) != 9, 422,
+                'A NFC-e presencial exige venda à vista, sem frete nem referência a outra nota.');
+        }
         $forma = FormaPagamentoNfe::from($d['forma_pagamento']);
         abort_if(($d['a_prazo'] ?? false) && ! $forma->aceitaPrazo(), 422, 'Forma de pagamento incompatível com venda a prazo.');
         $total = round(array_sum(array_map(fn ($i) => round($i['quantidade'] * $i['valor_unitario'], 2) - ($i['desconto'] ?? 0), $d['itens'])) + ($d['valor_frete'] ?? 0), 2);
@@ -49,16 +89,54 @@ class NfeController
         if ($d['a_prazo'] ?? false) {
             abort_if(abs(array_sum(array_column($d['parcelas'], 'valor')) - $total) > 0.009, 422, 'Soma das parcelas deve corresponder ao total.');
         }
-        $n = app(MontarNfeAction::class)->execute(new RascunhoNfe(cedenteId: $d['empresa_id'], clienteId: $d['cliente_id'], naturezaOperacaoId: $d['natureza_operacao_id'], itens: $d['itens'], formaPagamento: $forma, aPrazo: $d['a_prazo'] ?? false, parcelas: $d['parcelas'] ?? [], valorFrete: $d['valor_frete'] ?? 0, modalidadeFrete: $d['modalidade_frete'] ?? 9, chaveReferenciada: $d['chave_referenciada'] ?? null, userId: $r->user()->id));
+        $n = app(MontarNfeAction::class)->execute(new RascunhoNfe(
+            cedenteId: $d['empresa_id'],
+            clienteId: $d['cliente_id'] ?? null,
+            naturezaOperacaoId: $d['natureza_operacao_id'],
+            itens: $d['itens'],
+            formaPagamento: $forma,
+            aPrazo: $d['a_prazo'] ?? false,
+            parcelas: $d['parcelas'] ?? [],
+            valorFrete: $d['valor_frete'] ?? 0,
+            modalidadeFrete: $d['modalidade_frete'] ?? 9,
+            chaveReferenciada: $d['chave_referenciada'] ?? null,
+            userId: $r->user()->id,
+            modelo: $modelo,
+            serieNfce: $nfce ? ($d['serie_nfce'] ?? $serie) : null,
+            integracao: $d['integracao'] ?? null,
+        ));
 
         return response()->json(['data' => $n->load('itens')], 201);
     }
 
+    public function converter(Request $request, Nfe $nfce, ConverterNfceEmNfeAction $converter): JsonResponse
+    {
+        abort_unless($nfce->modelo === 65, 422, 'Somente NFC-e modelo 65 pode ser convertida.');
+        $dados = $request->validate([
+            'cliente_id' => [Rule::requiredIf($nfce->cliente_id === null), 'integer', 'exists:clientes,id'],
+            'cancelar_nfce' => 'sometimes|boolean',
+            'sem_circulacao' => $request->boolean('cancelar_nfce') ? 'required|accepted' : 'sometimes|boolean',
+            'justificativa' => [Rule::requiredIf($request->boolean('cancelar_nfce')), 'string', 'min:15', 'max:255'],
+        ]);
+
+        $nota = $converter->execute(
+            $nfce,
+            (int) ($dados['cliente_id'] ?? $nfce->cliente_id),
+            $request->user()->id,
+            $request->boolean('cancelar_nfce') ? $dados['justificativa'] : null,
+        );
+
+        return response()->json(['data' => $nota], 201);
+    }
+
     public function reconciliar(Nfe $nfe)
     {
+        abort_if($nfe->status === NfeStatus::Cancelada, 409, 'Uma nota cancelada não pode ser reautorizada.');
         abort_unless($nfe->chave_acesso, 422, 'Esta nota ainda não possui chave para consulta.');
         $res = app(NfeGatewayContract::class)->consultarChave($nfe->emitenteFiscal(), $nfe->chave_acesso);
-        if ($res->autorizada()) {
+        if ($nfe->status === NfeStatus::Autorizada) {
+            app(CancelarNfeAction::class)->confirmarPorConsulta($nfe, $res);
+        } elseif ($res->autorizada()) {
             $store = app(NfeXmlStorage::class);
             $signed = $store->ler($nfe->xml_path);
             abort_unless($signed && $res->xmlBruto, 409, 'XML assinado e protocolo necessários à recuperação.');
@@ -75,11 +153,13 @@ class NfeController
         abort_unless((int) $r->input('empresa_id') === $nfe->cedente_id, 422, 'Empresa emitente não pode mudar.');
 
         return DB::transaction(function () use ($nfe, $r) {
-            $response = $this->store($r);
+            $nfe = Nfe::query()->lockForUpdate()->findOrFail($nfe->id);
+            abort_unless($nfe->isEditavel() && ! $nfe->recibo && ! $nfe->protocolo, 409, 'A nota não está mais disponível para edição.');
+            $response = $this->store($r, $nfe->modelo, $nfe->serie);
             $new = Nfe::findOrFail($response->getData(true)['data']['id']);
             abort_unless($new->ambiente === $nfe->ambiente && $new->serie === $nfe->serie, 422, 'Série e ambiente devem ser preservados.');
             $attrs = $new->getAttributes();
-            foreach (['id', 'created_at', 'updated_at', 'codigo_numerico', 'numero', 'chave_acesso', 'transmitida_em'] as $field) {
+            foreach (['id', 'nfce_origem_id', 'created_at', 'updated_at', 'codigo_numerico', 'numero', 'chave_acesso', 'transmitida_em'] as $field) {
                 unset($attrs[$field]);
             }
             $nfe->itens()->delete();
@@ -116,7 +196,7 @@ class NfeController
     {
         $d = $r->validate(['chave' => 'required|digits:44', 'ambiente' => 'required|in:homologacao,producao']);
 
-        return ['data' => app(NfeGatewayContract::class)->consultarChave($empresa->noAmbienteNfe(AmbienteNfe::from($d['ambiente'])), $d['chave'])];
+        return ['data' => app(NfeGatewayContract::class)->consultarChave($empresa->noAmbienteNfe(AmbienteNfe::from($d['ambiente']), (int) substr($d['chave'], 20, 2) === 65 ? 65 : 55), $d['chave'])];
     }
 
     public function cancelar(Nfe $nfe, Request $r)
@@ -148,29 +228,29 @@ class NfeController
 
     public function numeracao(Cedente $empresa, Request $r)
     {
-        $d = $r->validate(['serie' => 'required|integer|between:1,999', 'ambiente' => 'required|in:homologacao,producao', 'ultima_nota_emitida' => 'required_if:_method,PUT|sometimes|integer|min:0|max:999999998']);
+        $d = $r->validate(['modelo' => 'sometimes|integer|in:55,65', 'serie' => 'required|integer|between:1,999', 'ambiente' => 'required|in:homologacao,producao', 'ultima_nota_emitida' => 'required_if:_method,PUT|sometimes|integer|min:0|max:999999998']);
         $s = app(SequenciaNfeService::class);
         $a = AmbienteNfe::from($d['ambiente']);
         if ($r->isMethod('PUT')) {
             $r->validate(['ultima_nota_emitida' => 'required|integer|min:0|max:999999998']);
-            $s->definirUltimaNotaEmitida($empresa->id, $d['serie'], $a, $d['ultima_nota_emitida']);
+            $s->definirUltimaNotaEmitida($empresa->id, $d['serie'], $a, $d['ultima_nota_emitida'], $d['modelo'] ?? 55);
         }
 
-        return ['proximo_numero' => $s->espiarProximoNumero($empresa->id, $d['serie'], $a), 'buracos' => $s->buracosNaSequencia($empresa->id, $d['serie'], $a)];
+        return ['proximo_numero' => $s->espiarProximoNumero($empresa->id, $d['serie'], $a, $d['modelo'] ?? 55), 'buracos' => $s->buracosNaSequencia($empresa->id, $d['serie'], $a, $d['modelo'] ?? 55)];
     }
 
     public function inutilizar(Cedente $empresa, Request $r)
     {
-        $d = $r->validate(['ambiente' => 'required|in:homologacao,producao', 'serie' => 'required|integer|between:1,999', 'numero_inicial' => 'required|integer|min:1|max:999999999', 'numero_final' => 'required|integer|gte:numero_inicial|max:999999999', 'justificativa' => 'required|string|min:15|max:255']);
+        $d = $r->validate(['modelo' => 'sometimes|integer|in:55,65', 'ambiente' => 'required|in:homologacao,producao', 'serie' => 'required|integer|between:1,999', 'numero_inicial' => 'required|integer|min:1|max:999999999', 'numero_final' => 'required|integer|gte:numero_inicial|max:999999999', 'justificativa' => 'required|string|min:15|max:255']);
         $a = AmbienteNfe::from($d['ambiente']);
 
-        return ['data' => app(InutilizarNumeracaoAction::class)->execute($empresa->noAmbienteNfe($a), $a, $d['serie'], $d['numero_inicial'], $d['numero_final'], $d['justificativa'], $r->user()->id)];
+        return ['data' => app(InutilizarNumeracaoAction::class)->execute($empresa->noAmbienteNfe($a, $d['modelo'] ?? 55), $a, $d['serie'], $d['numero_inicial'], $d['numero_final'], $d['justificativa'], $r->user()->id)];
     }
 
     public function manifestar(NfeRecebida $recebida, Request $r)
     {
         $d = $r->validate(['tipo' => ['required', Rule::enum(ManifestacaoDestinatario::class)], 'justificativa' => 'nullable|string|min:15|max:255']);
 
-        return ['data' => app(ManifestarNfeRecebidaAction::class)->execute($recebida,ManifestacaoDestinatario::from($d['tipo']),$d['justificativa'] ?? '',$r->user()->id)];
+        return ['data' => app(ManifestarNfeRecebidaAction::class)->execute($recebida, ManifestacaoDestinatario::from($d['tipo']), $d['justificativa'] ?? '', $r->user()->id)];
     }
 }

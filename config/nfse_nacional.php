@@ -2,8 +2,7 @@
 
 return [
     'ambiente' => env('NFSE_NACIONAL_AMBIENTE', 'homologacao'),
-    'versao_schema' => '1.01',
-    'leiautes' => ['homologacao' => 'nt009_20261124', 'producao' => 'v1.01'],
+    'versoes_padrao' => ['homologacao' => '1.02', 'producao' => '1.01'],
     'timeout' => max(1, min(60, (int) env('NFSE_NACIONAL_TIMEOUT', 30))),
     'connect_timeout' => max(1, min(30, (int) env('NFSE_NACIONAL_CONNECT_TIMEOUT', 10))),
     'tentativas_retry' => max(0, min(2, (int) env('NFSE_NACIONAL_RETRY', 2))),

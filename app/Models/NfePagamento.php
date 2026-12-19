@@ -16,6 +16,7 @@ class NfePagamento extends Model
     protected $fillable = [
         'nfe_id',
         'forma',
+        'integracao',
         'a_prazo',
         'valor',
     ];
@@ -23,6 +24,7 @@ class NfePagamento extends Model
     protected function casts(): array
     {
         return [
+            'integracao' => 'array',
             'forma' => FormaPagamentoNfe::class,
             'a_prazo' => 'boolean',
             'valor' => 'decimal:2',

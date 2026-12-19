@@ -20,6 +20,7 @@ use App\NotaNacional\Support\AmbienteNfse;
 use App\NotaNacional\Support\DanfsePdfGenerator;
 use App\NotaNacional\Support\NfseXmlMetadataExtractor;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -35,14 +36,45 @@ class NfseController
         return ['data' => $nfse->load('eventos')];
     }
 
-    public function store(Request $r, ?Nfse $original = null, ?Nfse $existing = null)
+    public function store(Request $r, ?string $versao = null): JsonResponse
+    {
+        return $this->preparar($r, $versao);
+    }
+
+    private function preparar(Request $r, ?string $versao, ?Nfse $original = null, ?Nfse $existing = null): JsonResponse
     {
         $d = $r->validate([
             'empresa_id' => 'required|exists:cedentes,id', 'serie_dps' => 'required|integer|between:1,49999', 'competencia' => 'required|date_format:Y-m-d',
-            'tomador' => 'required|array', 'tomador.documento' => ['required', 'regex:/^(\d{11}|\d{14})$/'], 'tomador.nome' => 'required|string|max:150', 'tomador.email' => 'nullable|email', 'tomador.telefone' => 'nullable|string|max:20', 'tomador.logradouro' => 'required|string|max:255', 'tomador.numero' => 'required|string|max:60', 'tomador.complemento' => 'nullable|string|max:156', 'tomador.bairro' => 'required|string|max:60', 'tomador.codigo_municipio' => 'required|digits:7|exists:municipios,codigo_ibge', 'tomador.cep' => 'required|digits:8',
-            'servico' => 'required|array', 'servico.descricao' => 'required|string|max:2000', 'servico.codigo_tributacao_nacional' => 'required|digits:6', 'servico.codigo_tributacao_municipal' => 'present|nullable|string|max:20', 'servico.codigo_nbs' => 'required|digits:9', 'servico.codigo_municipio_prestacao' => 'required|digits:7|exists:municipios,codigo_ibge',
-            'valor_servico' => 'required|numeric|gt:0|max:9999999999999.99', 'iss_retido' => 'required|boolean',
-            'ibs_cbs' => 'nullable|array', 'ibs_cbs.classificacao_tributaria' => 'required_with:ibs_cbs|digits:6', 'ibs_cbs.situacao_tributaria' => 'required_with:ibs_cbs|digits:3', 'ibs_cbs.indicador_operacao' => 'required_with:ibs_cbs|digits:6',
+            ...$this->regrasParticipante('tomador'),
+            ...$this->regrasParticipante('destinatario'),
+            'servico' => 'required|array',
+            'servico.descricao' => 'required|string|max:2000',
+            'servico.codigo_tributacao_nacional' => 'required|digits:6',
+            'servico.codigo_tributacao_municipal' => 'nullable|digits:3',
+            'servico.codigo_nbs' => 'required|digits:9',
+            'servico.codigo_municipio_prestacao' => 'required|digits:7|exists:municipios,codigo_ibge',
+            'servico.tributacao_issqn' => 'nullable|in:1,3,4',
+            'servico.pais_resultado' => 'nullable|regex:/^[A-Z]{2}$/D',
+            'servico.comercio_exterior' => 'nullable|array|min:1',
+            'servico.evento' => 'nullable|array|min:1',
+            'servico.obra' => 'nullable|array|min:1',
+            'servico.informacoes_complementares' => 'nullable|array|min:1',
+            'valor_servico' => 'required|numeric|decimal:0,2|gt:0|max:9999999999999.99',
+            'iss_retido' => 'required|boolean',
+            'ajuste_base_calculo' => 'nullable|array|min:1',
+            'descontos' => 'nullable|array:vDescIncond,vDescCond|min:1',
+            'tributos_federais' => 'nullable|array|min:1',
+            'tributos_aproximados' => 'nullable|array|min:1',
+            'ibs_cbs' => 'nullable|array:classificacao_tributaria,situacao_tributaria,indicador_operacao,consumo_pessoal,imovel,bens_moveis,condominios,tributacao|min:1',
+            'ibs_cbs.classificacao_tributaria' => 'required_with:ibs_cbs|digits:6',
+            'ibs_cbs.situacao_tributaria' => 'required_with:ibs_cbs|digits:3',
+            'ibs_cbs.indicador_operacao' => 'nullable|digits:6',
+            'ibs_cbs.consumo_pessoal' => 'nullable|in:0,1',
+            'ibs_cbs.imovel' => 'nullable|array|min:1',
+            'ibs_cbs.imovel.cMun' => 'sometimes|digits:7|exists:municipios,codigo_ibge',
+            'ibs_cbs.bens_moveis' => 'nullable|array|list|min:1|max:1000',
+            'ibs_cbs.condominios' => 'nullable|array|min:1',
+            'ibs_cbs.tributacao' => 'nullable|array|min:1',
             'substituicao.codigo_motivo' => 'required_with:substituicao|in:01,02,03,04,05,99', 'substituicao.motivo' => 'required_with:substituicao|string|min:15|max:255',
         ]);
         $c = Cedente::with('fiscal')->findOrFail($d['empresa_id']);
@@ -59,9 +91,34 @@ class NfseController
         $t = $d['tomador'];
         $s = $d['servico'];
         $i = $d['ibs_cbs'] ?? null;
-        $end = $t['logradouro'].', '.$t['numero'].' - '.$t['bairro'].' - '.$t['cep'];
-        $data = new DpsData(['documento' => $c->cnpj], new TomadorData($t['documento'], $t['nome'], $t['email'] ?? null, $t['telefone'] ?? null, $end, $t['logradouro'], $t['numero'], $t['complemento'] ?? null, $t['bairro'], $t['codigo_municipio'], $t['cep']), new ServicoData($s['descricao'], $s['codigo_tributacao_nacional'], $s['codigo_tributacao_municipal'] ?? '', $s['codigo_nbs'], $s['codigo_municipio_prestacao']), new ValoresData($d['valor_servico'], null, null, null, null, null, $d['iss_retido']), $i ? new IbsCbsData($i['classificacao_tributaria'], $i['situacao_tributaria'], $i['indicador_operacao']) : null);
-        $n = DB::transaction(function () use ($c, $d, $data, $t, $s, $end, $original, $existing) {
+        $tomador = $this->participante($t);
+        $end = $tomador->endereco;
+        $data = new DpsData(
+            prestador: ['documento' => $c->cnpj],
+            tomador: $tomador,
+            servico: new ServicoData($s['descricao'], $s['codigo_tributacao_nacional'], $s['codigo_tributacao_municipal'] ?? '', $s['codigo_nbs'], $s['codigo_municipio_prestacao']),
+            valores: new ValoresData($d['valor_servico'], null, null, null, null, null, $d['iss_retido']),
+            ibsCbs: $i ? new IbsCbsData($i['classificacao_tributaria'], $i['situacao_tributaria'], $i['indicador_operacao'] ?? null) : null,
+            destinatario: isset($d['destinatario']) ? $this->participante($d['destinatario']) : null,
+            grupos: [
+                'tribISSQN' => $s['tributacao_issqn'] ?? null,
+                'cPaisResult' => $s['pais_resultado'] ?? null,
+                'comExt' => $s['comercio_exterior'] ?? null,
+                'atvEvento' => $s['evento'] ?? null,
+                'obra' => $s['obra'] ?? null,
+                'infoCompl' => $s['informacoes_complementares'] ?? null,
+                'vAjusteBC' => $d['ajuste_base_calculo'] ?? null,
+                'vDescCondIncond' => $d['descontos'] ?? null,
+                'tribFed' => $d['tributos_federais'] ?? null,
+                'totTrib' => $d['tributos_aproximados'] ?? null,
+                'indFinal' => $i['consumo_pessoal'] ?? null,
+                'imovel' => $i['imovel'] ?? null,
+                'bensMoveis' => $i['bens_moveis'] ?? null,
+                'condominios' => $i['condominios'] ?? null,
+                'gIBSCBS' => $i['tributacao'] ?? null,
+            ],
+        );
+        $n = DB::transaction(function () use ($c, $d, $data, $t, $s, $end, $original, $existing, $versao) {
             $amb = AmbienteNfse::paraCedente($c);
             $filter = ['cedente_id' => $c->id, 'ambiente' => $amb, 'serie' => $d['serie_dps']];
             if (! $existing) {
@@ -71,14 +128,41 @@ class NfseController
             } else {
                 $seq = (object) ['proximo_numero' => $existing->numero_dps];
             }
-            $context = ['numero_dps' => (string) $seq->proximo_numero, 'serie_dps' => (string) $d['serie_dps'], 'competencia' => $d['competencia'], 'codigo_municipio_emitente' => $c->fiscal->codigo_municipio_ibge];
+            $context = ['versao' => $versao, 'numero_dps' => (string) $seq->proximo_numero, 'serie_dps' => (string) $d['serie_dps'], 'competencia' => $d['competencia'], 'codigo_municipio_emitente' => $c->fiscal->codigo_municipio_ibge];
             if ($original) {
-                $context['substituicao'] = $d['substituicao'] + ['chave' => $original->chave_acesso];
+                $context['substituicao'] = ['chave' => $original->chave_acesso] + $d['substituicao'];
             }
             $payload = app(PrepararDpsAction::class)->execute($c, $data, $context);
             $xml = app(GerarXmlDpsAction::class)->execute($payload);
             $signed = app(AssinarXmlDpsAction::class)->execute($xml, $c);
-            $attributes = ['cedente_id' => $c->id, 'substitui_nfse_id' => $original?->id, 'ambiente' => $amb, 'versao_schema' => config('nfse_nacional.versao_schema'), 'numero_dps' => $seq->proximo_numero, 'serie_dps' => $d['serie_dps'], 'competencia' => $d['competencia'], 'xml_dps' => $xml, 'xml_assinado' => $signed, 'prestador_cnpj' => $c->cnpj, 'prestador_razao_social' => $c->razao_social, 'prestador_inscricao_municipal' => $c->im, 'tomador_documento' => $t['documento'], 'tomador_nome' => $t['nome'], 'tomador_email' => $t['email'] ?? null, 'tomador_telefone' => $t['telefone'] ?? null, 'tomador_endereco' => $end, 'descricao_servico' => $s['descricao'], 'codigo_tributacao_nacional' => $s['codigo_tributacao_nacional'], 'codigo_tributacao_municipal' => $s['codigo_tributacao_municipal'], 'codigo_nbs' => $s['codigo_nbs'], 'codigo_municipio_prestacao' => $s['codigo_municipio_prestacao'], 'valor_servico' => $d['valor_servico'], 'iss_retido' => $d['iss_retido'], 'status' => 'pendente', 'mensagens_erro' => null];
+            $attributes = [
+                'cedente_id' => $c->id,
+                'substitui_nfse_id' => $original?->id,
+                'ambiente' => $amb,
+                'versao_schema' => $payload['DPS']['versao'],
+                'numero_dps' => $seq->proximo_numero,
+                'serie_dps' => $d['serie_dps'],
+                'competencia' => $d['competencia'],
+                'xml_dps' => $xml,
+                'xml_assinado' => $signed,
+                'prestador_cnpj' => $c->cnpj,
+                'prestador_razao_social' => $c->razao_social,
+                'prestador_inscricao_municipal' => $c->im,
+                'tomador_documento' => $t['documento'],
+                'tomador_nome' => $t['nome'],
+                'tomador_email' => $t['email'] ?? null,
+                'tomador_telefone' => $t['telefone'] ?? null,
+                'tomador_endereco' => $end,
+                'descricao_servico' => $s['descricao'],
+                'codigo_tributacao_nacional' => $s['codigo_tributacao_nacional'],
+                'codigo_tributacao_municipal' => $s['codigo_tributacao_municipal'] ?? null,
+                'codigo_nbs' => $s['codigo_nbs'],
+                'codigo_municipio_prestacao' => $s['codigo_municipio_prestacao'],
+                'valor_servico' => $d['valor_servico'],
+                'iss_retido' => $d['iss_retido'],
+                'status' => 'pendente',
+                'mensagens_erro' => null,
+            ];
             if ($existing) {
                 unset($attributes['substitui_nfse_id']);
                 $existing->fill($attributes)->save();
@@ -92,6 +176,37 @@ class NfseController
         return response()->json(['data' => $n], $existing ? 200 : 201);
     }
 
+    /** @return array<string, string|list<string>> */
+    private function regrasParticipante(string $grupo): array
+    {
+        $obrigatorio = $grupo === 'tomador' ? 'required' : 'required_with:destinatario';
+
+        return [
+            $grupo => ($grupo === 'tomador' ? 'required' : 'nullable').'|array|min:1',
+            "$grupo.documento" => [$obrigatorio, 'regex:/^([0-9]{11}|[A-Z0-9]{12}[0-9]{2})$/D'],
+            "$grupo.nome" => $obrigatorio.'|string|max:150',
+            "$grupo.email" => 'nullable|email|max:80',
+            "$grupo.telefone" => 'nullable|string|max:20',
+            "$grupo.logradouro" => $obrigatorio.'|string|max:255',
+            "$grupo.numero" => [$obrigatorio, 'string', 'max:60', 'regex:/^(\d+|S\/?N)$/iD'],
+            "$grupo.complemento" => 'nullable|string|max:156',
+            "$grupo.bairro" => $obrigatorio.'|string|max:60',
+            "$grupo.codigo_municipio" => $obrigatorio.'|digits:7|exists:municipios,codigo_ibge',
+            "$grupo.cep" => $obrigatorio.'|digits:8',
+        ];
+    }
+
+    /** @param array<string, string> $dados */
+    private function participante(array $dados): TomadorData
+    {
+        return new TomadorData(
+            $dados['documento'], $dados['nome'], $dados['email'] ?? null, $dados['telefone'] ?? null,
+            $dados['logradouro'].', '.$dados['numero'].' - '.$dados['bairro'].' - '.$dados['cep'],
+            $dados['logradouro'], $dados['numero'], $dados['complemento'] ?? null, $dados['bairro'],
+            $dados['codigo_municipio'], $dados['cep'],
+        );
+    }
+
     private function substituida(Nfse $n): Nfse
     {
         if ($n->isAutorizada() && $n->substitui_nfse_id) {
@@ -103,7 +218,7 @@ class NfseController
 
     public function update(Nfse $nfse, Request $r)
     {
-        return $this->store($r, $nfse->nfseSubstituida, $nfse);
+        return $this->preparar($r, $nfse->versao_schema ?? '1.01', $nfse->nfseSubstituida, $nfse);
     }
 
     public function transmitir(Nfse $nfse)
@@ -116,9 +231,9 @@ class NfseController
         if (! $nfse->chave_acesso) {
             $id = app(NfseXmlMetadataExtractor::class)->extractDpsId($nfse->xml_assinado);
             abort_unless($id, 422, 'DPS assinada indisponível.');
-            $result = NotaNacionalApiClient::forCedente($nfse->cedente, app(Factory::class), AmbienteNfse::paraNota($nfse, $nfse->cedente))->getSefin('/dps/'.rawurlencode($id));
+            $result = NotaNacionalApiClient::forCedente($nfse->cedente, app(Factory::class), AmbienteNfse::paraNota($nfse, $nfse->cedente), $nfse->versao_schema ?? '1.01')->getSefin('/dps/'.rawurlencode($id));
             $key = $result['chaveAcesso'] ?? $result['ChaveAcesso'] ?? data_get($result, 'Lote.0.ChaveAcesso');
-            abort_unless(is_string($key) && preg_match('/^\d{50}$/D', $key), 409, 'A SEFIN ainda não retornou chave para esta DPS.');
+            abort_unless(is_string($key) && NfseXmlMetadataExtractor::chaveValida($key), 409, 'A SEFIN ainda não retornou chave para esta DPS.');
             $nfse->update(['chave_acesso' => $key]);
         }
 
@@ -134,7 +249,7 @@ class NfseController
 
     public function substituir(Nfse $nfse, Request $r)
     {
-        return $this->store($r, $nfse);
+        return $this->preparar($r, $nfse->versao_schema ?? '1.01', $nfse);
     }
 
     public function xml(Nfse $nfse, Request $r)
@@ -145,13 +260,13 @@ class NfseController
         };
         abort_unless($nfse->$field, 404, 'XML não disponível.');
 
-        return response($nfse->$field)->header('Content-Type','application/xml');
+        return response($nfse->$field)->header('Content-Type', 'application/xml');
     }
 
     public function danfse(Nfse $nfse)
     {
-        abort_unless(in_array($nfse->status,['autorizada', 'cancelada', 'substituida']),409,'Nota ainda não autorizada.');
+        abort_unless(in_array($nfse->status, ['autorizada', 'cancelada', 'substituida']), 409, 'Nota ainda não autorizada.');
 
-        return response(app(DanfsePdfGenerator::class)->generate($nfse))->header('Content-Type','application/pdf');
+        return response(app(DanfsePdfGenerator::class)->generate($nfse))->header('Content-Type', 'application/pdf');
     }
 }

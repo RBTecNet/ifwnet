@@ -45,6 +45,9 @@ class CartaCorrecaoNfeAction
 
     public function execute(Nfe $nfe, string $correcao, ?int $userId = null): NfeEvento
     {
+        if ($nfe->modelo === 65) {
+            throw new NfeGatewayException('NFC-e não admite carta de correção.');
+        }
         if ($nfe->status !== NfeStatus::Autorizada) {
             throw new NfeGatewayException('Só é possível corrigir uma nota que foi autorizada.');
         }

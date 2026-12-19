@@ -11,11 +11,12 @@ readonly class RascunhoNfe
 {
     /**
      * @param  array<int, array{produto_id: int, quantidade: float, valor_unitario: float, desconto?: float}>  $itens
+     * @param  array{tpIntegra: int|string, CNPJ?: string, tBand?: string, cAut?: string, CNPJReceb?: string, idTermPag?: string}|null  $integracao
      * @param  array<int, array{vencimento: string, valor: float}>  $parcelas
      */
     public function __construct(
         public int $cedenteId,
-        public int $clienteId,
+        public ?int $clienteId,
         public int $naturezaOperacaoId,
         public array $itens,
         public FormaPagamentoNfe $formaPagamento,
@@ -27,5 +28,8 @@ readonly class RascunhoNfe
         public ?string $chaveReferenciada = null,
         public ?int $orcamentoId = null,
         public ?int $userId = null,
+        public int $modelo = 55,
+        public ?int $serieNfce = null,
+        public ?array $integracao = null,
     ) {}
 }

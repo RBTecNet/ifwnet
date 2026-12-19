@@ -319,7 +319,7 @@ class SpedNfeGateway implements NfeGatewayContract
             'cnpj' => preg_replace('/\D/', '', (string) $cedente->cnpj),
             'ie' => preg_replace('/\D/', '', (string) $cedente->ie),
             'siglaUF' => strtoupper(trim((string) $cedente->uf)),
-            'schemes' => 'PL_009_V4',
+            'schemes' => $cedente->modeloNfe === 65 ? 'PL_010g' : 'PL_009_V4',
             'versao' => '4.00',
             'tokenIBPT' => '',
             'CSC' => '',
@@ -327,7 +327,10 @@ class SpedNfeGateway implements NfeGatewayContract
         ], JSON_THROW_ON_ERROR);
 
         $tools = new Tools($configuracaoJson, $certificado);
-        $tools->model(55);
+        $tools->model($cedente->modeloNfe);
+        if ($cedente->modeloNfe === 65) {
+            $tools->forceQRCodeVersion('300');
+        }
         $soap = new SoapCurl($certificado);
         $soap->timeout(40);
         $tools->loadSoapClass($soap);

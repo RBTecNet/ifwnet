@@ -64,20 +64,24 @@ class DanfsePdfGenerator
         }
 
         $y = self::INICIO_SECOES;
+        $especial = $campos['especial'];
+        $detalhes = $campos['detalhes'];
+        $compactar = $especial && count($detalhes['unidades']) + count($detalhes['cobrancas']) + count($detalhes['descontos']) > 8;
         $prestador = $campos['prestador'] ?? [];
         $tomador = $campos['tomador'] ?? [];
         $destinatario = $campos['destinatario'] ?? [];
         $intermediario = $campos['intermediario'] ?? [];
-        $this->participante($pdf, $fonteConteudo, $y, 'PRESTADOR / FORNECEDOR', $prestador);
+        $this->participante($pdf, $fonteConteudo, $y, $especial ? 'FORNECEDOR' : 'PRESTADOR / FORNECEDOR', $prestador, ! $especial, $compactar);
         $this->linha($pdf, $fonteConteudo, $y, [
-            ['Simples Nacional na Data de Competência', $campos['simples_nacional'] ?? '', 2],
-            ['Regime de Apuração Tributária pelo SN', $campos['regime_simples'] ?? '', 2],
+            ['Simples Nacional na Data de Competência', $campos['simples_nacional']],
+            ['Regime de Apuração Tributária pelo SN', $campos['regime_simples'], 2],
+            ['Reg. Apur. Tributária pelo SN para IBS/CBS', $campos['regime_ibs_sn']],
         ]);
 
         if ($tomador === []) {
             $this->titulo($pdf, $y, 'TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e');
         } else {
-            $this->participante($pdf, $fonteConteudo, $y, 'TOMADOR / ADQUIRENTE', $tomador);
+            $this->participante($pdf, $fonteConteudo, $y, $especial ? 'ADQUIRENTE' : 'TOMADOR / ADQUIRENTE', $tomador, ! $especial, $compactar);
         }
 
         if ($campos['destinatario_tomador'] ?? false) {
@@ -85,17 +89,21 @@ class DanfsePdfGenerator
         } elseif ($destinatario === []) {
             $this->titulo($pdf, $y, 'DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e');
         } else {
-            $this->participante($pdf, $fonteConteudo, $y, 'DESTINATÁRIO DA OPERAÇÃO', $destinatario, false);
+            $this->participante($pdf, $fonteConteudo, $y, 'DESTINATÁRIO DA OPERAÇÃO', $destinatario, false, $compactar);
         }
 
         if ($intermediario === []) {
             $this->titulo($pdf, $y, 'INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e');
         } else {
-            $this->participante($pdf, $fonteConteudo, $y, 'INTERMEDIÁRIO DA OPERAÇÃO', $intermediario);
+            $this->participante($pdf, $fonteConteudo, $y, 'INTERMEDIÁRIO DA OPERAÇÃO', $intermediario, ! $especial, $compactar);
         }
 
         $espacoRecuperado = self::INICIO_SECOES + 13 * self::ALTURA_LINHA - $y;
-        $this->desenharServico($pdf, $fonteConteudo, $y, $campos, 31 + $espacoRecuperado / 2);
+        $alturaDescricao = $especial ? ($compactar ? 13 : 17 + $espacoRecuperado / 3) : 31 + $espacoRecuperado / 2;
+        $this->desenharServico($pdf, $fonteConteudo, $y, $campos, $alturaDescricao);
+        if ($especial) {
+            $this->desenharDetalhes($pdf, $fonteConteudo, $y, $detalhes);
+        }
         $this->desenharTributos($pdf, $fonteConteudo, $y, $campos);
         $this->desenharTotais($pdf, $fonteConteudo, $y, $campos);
         $this->desenharRodape($pdf, $fonteConteudo, $y, $campos);
@@ -132,8 +140,8 @@ class DanfsePdfGenerator
     {
         $pdf->SetFillColor(242);
         $pdf->Rect(self::MARGEM, self::MARGEM, self::LARGURA, 12.5, 'F');
-        $pdf->Image(resource_path('logo-nfse.png'), 4, 3.9, 43);
-        $this->textoEm($pdf, 'Arial', 'B', 9, 52, 2.3, 104, 3.5, 'DANFSe v2.0', 'C');
+        $pdf->Image(resource_path('logo-nfse.png'), 4.9, 4.4, 40);
+        $this->textoEm($pdf, 'Arial', 'B', 9, 52, 2.3, 104, 3.5, $campos['especial'] ? 'DANFSe Especial v1.0' : 'DANFSe v2.1', 'C');
         $this->textoEm($pdf, 'Arial', 'B', 9, 52, 5.8, 104, 3.5, 'Documento Auxiliar da NFS-e', 'C');
 
         if ($campos['homologacao'] ?? false) {
@@ -142,11 +150,12 @@ class DanfsePdfGenerator
             $pdf->SetTextColor(0);
         }
 
-        if (! ($campos['ocultar_municipio_emitente'] ?? false)) {
+        if ($campos['especial']) {
+            $this->textoEm($pdf, $fonte, '', 8, 157.5, 3.5, 49, 3.6, 'Operação Não Sujeita ao ISSQN');
+        } else {
             $this->textoEm($pdf, $fonte, '', 8, 157.5, 2.5, 49, 3.6, 'Município: '.($campos['municipio_emitente'] ?: '-'));
+            $this->textoEm($pdf, $fonte, '', 6, 157.5, 6.5, 49, 2.9, 'Ambiente Gerador: '.($campos['ambiente_gerador'] ?: '-'));
         }
-
-        $this->textoEm($pdf, $fonte, '', 6, 157.5, 6.5, 49, 2.9, 'Ambiente Gerador: '.($campos['ambiente_gerador'] ?: '-'));
         $this->textoEm($pdf, $fonte, '', 6, 157.5, 9.7, 49, 2.9, 'Tipo de Ambiente: '.($campos['ambiente'] ?: '-'));
 
         $this->divisoria($pdf, 14.5);
@@ -168,8 +177,8 @@ class DanfsePdfGenerator
             ['FINALIDADE', $campos['finalidade']],
         ], 7);
 
-        if (preg_match('/^\d{50}$/D', $campos['chave_acesso']) === 1) {
-            $this->renderizarQrCode($pdf, 'https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave='.$campos['chave_acesso'], 174.8, 16.7, 18.5);
+        if (NfseXmlMetadataExtractor::chaveValida($campos['chave_acesso'])) {
+            $this->renderizarQrCode($pdf, 'https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave='.$campos['chave_acesso'], 174.8, 16.7, 15.2);
         }
 
         foreach ([
@@ -177,14 +186,14 @@ class DanfsePdfGenerator
             'pela leitura deste código QR ou pela consulta',
             'da chave de acesso no portal nacional da NFS-e',
         ] as $indice => $linha) {
-            $this->textoEm($pdf, $fonte, '', 6, 157.2, 35.2 + $indice * 2.4, 49, 2.4, $linha);
+            $this->textoEm($pdf, $fonte, '', 6, 157.2, 33.6 + $indice * 2.4, 49, 2.4, $linha);
         }
     }
 
     /**
      * @param  array<string, ?string>  $dados
      */
-    private function participante(FPDF $pdf, string $fonte, float &$y, string $titulo, array $dados, bool $inscricao = true): void
+    private function participante(FPDF $pdf, string $fonte, float &$y, string $titulo, array $dados, bool $inscricao = true, bool $compactar = false): void
     {
         $this->linha($pdf, $fonte, $y, [
             [$titulo],
@@ -197,6 +206,9 @@ class DanfsePdfGenerator
             ['Município / Sigla UF', $dados['municipio'] ?? ''],
             ['Código IBGE / CEP', $dados['codigo_cep'] ?? ''],
         ]);
+        if ($compactar) {
+            return;
+        }
         $this->linha($pdf, $fonte, $y, [
             ['Endereço', $dados['endereco'] ?? '', 2],
             ['E-mail', $dados['email'] ?? '', 2],
@@ -209,14 +221,21 @@ class DanfsePdfGenerator
     private function desenharServico(FPDF $pdf, string $fonte, float &$y, array $campos, float $alturaDescricao): void
     {
         $this->linha($pdf, $fonte, $y, [
-            ['SERVIÇO PRESTADO'],
-            ['Código de Tributação Nacional / Municipal', $campos['codigo_tributacao']],
+            [$campos['especial'] ? 'OPERAÇÃO / FORNECIMENTO' : 'SERVIÇO PRESTADO'],
+            [$campos['especial'] ? 'Código de Tributação Nacional' : 'Código de Tributação Nacional / Municipal', $campos['codigo_tributacao']],
             ['Código da NBS', $campos['codigo_nbs']],
-            ['Local da Prestação / Sigla UF / País', $campos['local_prestacao']],
+            [$campos['especial'] ? 'Local da Operação / Sigla UF / País' : 'Local da Prestação / Sigla UF / País', $campos['local_prestacao']],
         ]);
         $descricao = $campos['descricao_codigo_tributacao'] ?: '-';
-        $this->textoEm($pdf, $fonte, '', 7, 3, $y, 204, 3.2, $descricao);
-        $this->textoEm($pdf, 'Arial', 'B', 6, 3, $y + 3.3, 204, 3, 'Descrição do Serviço');
+        $this->textoEm($pdf, $fonte, '', 7, 3, $y, $campos['especial'] ? 102 : 204, 3.2, $descricao);
+        if ($campos['especial']) {
+            $this->textoEm($pdf, $fonte, '', 7, 105, $y, 102, 3.2, $campos['descricao_nbs'] ?: '-');
+        }
+        if ($campos['atividade_sn'] !== '') {
+            $y += 3.4;
+            $this->textoEm($pdf, $fonte, '', 7, 3, $y, 204, 3.2, 'Código da Atividade do Simples Nacional: '.$campos['atividade_sn']);
+        }
+        $this->textoEm($pdf, 'Arial', 'B', 6, 3, $y + 3.3, 204, 3, $campos['especial'] ? 'Descrição da Operação' : 'Descrição do Serviço');
         $this->multilinha($pdf, $fonte, $y + 6.4, $alturaDescricao - 7, $campos['descricao_servico'] ?: '-');
         $y += $alturaDescricao;
     }
@@ -224,11 +243,68 @@ class DanfsePdfGenerator
     /**
      * @param  array<string, mixed>  $campos
      */
+    private function desenharDetalhes(FPDF $pdf, string $fonte, float &$y, array $campos): void
+    {
+        if ($campos['municipio'] !== '' || $campos['unidades']) {
+            $this->linha($pdf, $fonte, $y, [
+                ['IMÓVEIS OBJETO DA OPERAÇÃO'],
+                ['Código IBGE / Município / Sigla UF', $campos['municipio'], 2],
+                ['Data de Vencimento Original', $campos['vencimento']],
+            ]);
+            if ($campos['copropriedade'] !== '') {
+                $this->linha($pdf, $fonte, $y, [
+                    ['Percentual de Copropriedade', $campos['copropriedade']],
+                    ['Valor Total da Operação com Bem Imóvel', $campos['valor_operacao']],
+                    ['Valor Total do Desconto Incondicionado', $campos['incondicionado']],
+                    ['Valor Total do Desconto Condicionado', $campos['condicionado']],
+                ]);
+            }
+            $this->lista($pdf, $fonte, $y, ['CIB(s) / Endereço(s)', 'Inscrição(ões) Imobiliária(s)'], $campos['unidades']);
+        }
+        if ($campos['bens']) {
+            $this->titulo($pdf, $y, 'BENS MÓVEIS OBJETO DA OPERAÇÃO');
+            $this->lista($pdf, $fonte, $y, ['Código NCM do(s) Bem(ns) Móvel(is)', 'Descrição do(s) Bem(ns) Móvel(is)', 'Quantidade do(s) Bem(ns) Móvel(is)'], $campos['bens'], 10);
+        }
+        if ($campos['cobrancas'] || $campos['descontos']) {
+            $this->linha($pdf, $fonte, $y, [
+                ['OPERAÇÕES DE CONDOMÍNIOS'], ['', '', 2], ['Data de Vencimento Original', $campos['vencimento_condominio']],
+            ]);
+            $this->lista($pdf, $fonte, $y, ['Tipo(s) de Cobrança', 'Descrição do(s) Tipo(s) de Cobrança', 'Valor da(s) Cobrança(s)'], $campos['cobrancas']);
+            $this->lista($pdf, $fonte, $y, ['Tipo(s) de Desconto', 'Descrição do(s) Tipo(s) de Desconto', 'Valor do(s) Desconto(s)'], $campos['descontos']);
+        }
+    }
+
+    /**
+     * @param  list<string>  $rotulos
+     * @param  list<list<string>>  $linhas
+     */
+    private function lista(FPDF $pdf, string $fonte, float &$y, array $rotulos, array $linhas, int $limite = 5): void
+    {
+        if (! $linhas) {
+            return;
+        }
+        $larguras = count($rotulos) === 2 ? [3, 1] : [1, 2, 1];
+        foreach ([$rotulos, ...array_slice($linhas, 0, $limite)] as $indice => $linha) {
+            $x = self::MARGEM;
+            foreach ($linha as $coluna => $valor) {
+                $largura = self::COLUNA * $larguras[$coluna];
+                $this->textoEm($pdf, $indice ? $fonte : 'Arial', $indice ? '' : 'B', $indice ? 7 : 6, $x + 0.8, $y, $largura - 1.6, 3, $valor === '' ? '-' : $valor);
+                $x += $largura;
+            }
+            $y += 3;
+        }
+        if (count($linhas) > $limite) {
+            $this->textoEm($pdf, $fonte, '', 7, 3, $y, 204, 3, '(...)');
+            $y += 3;
+        }
+    }
+
+    /** @param array<string, mixed> $campos */
     private function desenharTributos(FPDF $pdf, string $fonte, float &$y, array $campos): void
     {
-        if ($campos['operacao_sem_iss']) {
+        if (! $campos['especial'] && $campos['operacao_sem_iss']) {
             $this->titulo($pdf, $y, 'TRIBUTAÇÃO MUNICIPAL (ISSQN) - OPERAÇÃO NÃO SUJEITA AO ISSQN');
-        } else {
+        } elseif (! $campos['especial']) {
             $this->linha($pdf, $fonte, $y, [
                 ['TRIBUTAÇÃO MUNICIPAL (ISSQN)'],
                 ['Tipo de Tributação do ISSQN', $campos['tipo_iss']],
@@ -246,7 +322,7 @@ class DanfsePdfGenerator
                 $this->linha($pdf, $fonte, $y, [
                     ['Benefício Municipal', $campos['beneficio_municipal']],
                     ['Cálculo do BM', $campos['calculo_beneficio']],
-                    ['Total Deduções/Reduções', $campos['deducoes_iss']],
+                    ['Total de Ajustes (Deduções/Reduções)', $campos['deducoes_iss']],
                     ['Desconto Incondicionado', $campos['desconto_incondicionado']],
                 ]);
             }
@@ -278,8 +354,8 @@ class DanfsePdfGenerator
             ['Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF', $campos['ibscbs_indicador_operacao'], 2],
         ]);
         $this->linha($pdf, $fonte, $y, [
-            ['Exclusões e Reduções da Base de Cálculo', $campos['ibscbs_exclusoes']],
-            ['Base de Cálculo Após Exclusões e Reduções', $campos['ibscbs_base']],
+            ['Ajustes da Base de Cálculo', $campos['ibscbs_ajustes']],
+            ['Base de Cálculo Após Ajustes', $campos['ibscbs_base']],
             ['Red. Alíquota IBS / Red. Alíquota CBS', $campos['ibscbs_reducoes_aliquota']],
             ['Alíquota - IBS UF / IBS Mun', $campos['ibs_aliquotas']],
         ]);
@@ -302,17 +378,30 @@ class DanfsePdfGenerator
      */
     private function desenharTotais(FPDF $pdf, string $fonte, float &$y, array $campos): void
     {
+        if ($campos['optante_sn'] || $campos['receita_sn'] !== '') {
+            $this->linha($pdf, $fonte, $y, [
+                ['SIMPLES NACIONAL'], ['Receita Bruta no Simples Nacional', $campos['receita_sn'], 3],
+            ]);
+            if ($campos['aliquota_ibs_sn'] !== '' || $campos['valor_ibs_sn'] !== '' || $campos['aliquota_cbs_sn'] !== '' || $campos['valor_cbs_sn'] !== '') {
+                $this->linha($pdf, $fonte, $y, [
+                    ['Alíq. Total do IBS no Simples Nacional', $campos['aliquota_ibs_sn']],
+                    ['Valor Apurado do IBS no Simples Nacional', $campos['valor_ibs_sn']],
+                    ['Alíq. da CBS no Simples Nacional', $campos['aliquota_cbs_sn']],
+                    ['Valor Apurado da CBS no Simples Nacional', $campos['valor_cbs_sn']],
+                ]);
+            }
+        }
         $this->linha($pdf, $fonte, $y, [
             ['VALOR TOTAL DA NFS-E'],
-            ['Valor da Operação / Serviço', $campos['valor_servico']],
+            [$campos['especial'] ? 'Valor da Operação / Fornecimento' : 'Valor da Operação / Serviço', $campos['valor_servico']],
             ['Desconto Incondicionado', $campos['desconto_incondicionado']],
             ['Desconto Condicionado', $campos['desconto_condicionado']],
         ]);
         $this->linha($pdf, $fonte, $y, [
-            ['Total das Retenções (ISSQN / Federais)', $campos['total_retencoes']],
-            ['Valor Líquido da NFS-e', $campos['valor_liquido']],
+            [$campos['especial'] ? 'Total das Retenções Federais' : 'Total das Retenções (ISSQN / Federais)', $campos['total_retencoes']],
+            ['VALOR LÍQUIDO DA NFS-e', $campos['valor_liquido']],
             ['Total do IBS/CBS', $campos['ibscbs_total']],
-            ['Valor Líquido da NFS-e + IBS/CBS', $campos['valor_liquido_com_ibscbs'], 1, true],
+            ['VALOR LÍQUIDO DA NFS-e + IBS/CBS', $campos['valor_liquido_com_ibscbs'], 1, true],
         ]);
     }
 
@@ -331,9 +420,9 @@ class DanfsePdfGenerator
         $pdf->Line(self::MARGEM + self::COLUNA, $y, self::MARGEM + self::COLUNA, $y + self::ALTURA_LINHA);
         $pdf->Line(self::MARGEM + 2 * self::COLUNA, $y, self::MARGEM + 2 * self::COLUNA, $y + self::ALTURA_LINHA);
         $this->linha($pdf, $fonte, $y, [
-            ['Data de Cientificação', ' '],
-            ['Identificação e Assinatura', ' '],
-            ['Nº NFS-e / Chave NFS-e', ($campos['numero_nfse'] ?: '-').' / '.($campos['chave_acesso'] ?: '-'), 2],
+            ['DATA CIENTIFICAÇÃO', ' '],
+            ['IDENTIFICAÇÃO E ASSINATURA', ' '],
+            ['Nº NFS-e / CHAVE NFS-e', ($campos['numero_nfse'] ?: '-').' / '.($campos['chave_acesso'] ?: '-'), 2],
         ]);
     }
 
@@ -423,6 +512,9 @@ class DanfsePdfGenerator
         $largura = self::LARGURA - 4;
         $alturaLinha = 3.1;
         $maximo = (int) floor($altura / $alturaLinha);
+        if ($maximo < 1) {
+            return 0;
+        }
         $linhas = [];
 
         foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $this->texto($texto))) as $paragrafo) {
@@ -473,8 +565,7 @@ class DanfsePdfGenerator
     {
         $matriz = Encoder::encode($payload, ErrorCorrectionLevel::M(), 'UTF-8')->getMatrix();
         $modulos = $matriz->getWidth();
-        $margem = 4;
-        $modulo = $tamanho / ($modulos + $margem * 2);
+        $modulo = $tamanho / $modulos;
 
         $pdf->SetFillColor(0);
 
@@ -482,8 +573,8 @@ class DanfsePdfGenerator
             for ($coluna = 0; $coluna < $modulos; $coluna++) {
                 if ($matriz->get($coluna, $linha) === 1) {
                     $pdf->Rect(
-                        $x + ($coluna + $margem) * $modulo,
-                        $y + ($linha + $margem) * $modulo,
+                        $x + $coluna * $modulo,
+                        $y + $linha * $modulo,
                         $modulo,
                         $modulo,
                         'F',

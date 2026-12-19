@@ -51,6 +51,9 @@ class RegraCancelamentoNfe
         if ($autorizada === null || $autorizada->isFuture()) {
             return 'A data e hora da autorização da NF-e precisam ser confirmadas antes de cancelar.';
         }
+        if ($nota->modelo === 65 && now()->greaterThan($autorizada->addMinutes(30))) {
+            return 'Prazo normal de 30 minutos da NFC-e encerrado.';
+        }
         if (now()->greaterThan($autorizada->addHours(24))) {
             return 'Prazo normal de 24 horas da NF-e encerrado. O documento permanecerá ativo; o cancelamento extemporâneo depende do procedimento da UF emitente.';
         }

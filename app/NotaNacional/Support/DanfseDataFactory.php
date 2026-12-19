@@ -117,10 +117,11 @@ class DanfseDataFactory
         $municipios = $this->municipios([
             $n('emit/enderNac/cMun'), $d('cLocEmi'), $d('prest/end/endNac/cMun'), $d('toma/end/endNac/cMun'),
             $this->valor($destinatario, 'end/endNac/cMun'), $d('interm/end/endNac/cMun'),
-            $d('serv/locPrest/cLocPrestacao'), $n('cLocIncid'), $n('IBSCBS/cLocalidadeIncid'),
+            $d('IBSCBS/imovel/cMun'), $d('serv/locPrest/cLocPrestacao'), $n('cLocIncid'), $n('IBSCBS/cLocalidadeIncid'),
         ]);
         $municipioEmissao = $d('cLocEmi') ?: $n('emit/enderNac/cMun');
         $municipioPrestador = $d('prest/end/endNac/cMun') ?: $n('emit/enderNac/cMun');
+        $tipoEmitente = $d('tpEmit') ?: '1';
         $codigoNacional = $d('serv/cServ/cTribNac');
         $competencia = $d('dCompet');
         $finalidade = $d('finNFSe');
@@ -130,9 +131,30 @@ class DanfseDataFactory
             'homologacao' => $d('tpAmb') === '2',
             'ambiente' => $this->rotulo($d('tpAmb'), ['1' => 'Produção', '2' => 'Produção Restrita']),
             'ambiente_gerador' => $this->rotulo($n('ambGer'), ['1' => 'Prefeitura', '2' => 'Sistema Nacional da NFS-e']),
-            'municipio_emitente' => str_starts_with($codigoNacional, '99')
-                ? '' : $this->municipio($municipios, $municipioEmissao, $n('xLocEmi'), $n('emit/enderNac/UF')),
-            'ocultar_municipio_emitente' => str_starts_with($codigoNacional, '99'),
+            'municipio_emitente' => $this->municipio($municipios, $municipioEmissao, $n('xLocEmi'), $n('emit/enderNac/UF')),
+            'especial' => LeiauteDps::especial($codigoNacional),
+            'detalhes' => $this->detalhesEspeciais($dps, $municipios),
+            'descricao_nbs' => $n('xNBS') ?: (TabelasFiscaisNfse::codigosNbs()[$d('serv/cServ/cNBS')] ?? ''),
+            'atividade_sn' => $this->rotulo($d('serv/cServ/cAtvSN'), [
+                '07' => 'Serviços e cessões com ISS, tributados exclusivamente pelo Anexo III',
+                '08' => 'Serviços contábeis com ISS fixo em guia municipal - Anexo III',
+                '09' => 'Prestação de serviços sujeita ao fator R - Anexo III ou V',
+                '10' => 'Transporte municipal de passageiros - Anexo III',
+                '11' => 'Locação e operações sem incidência do ISS - Anexo III',
+                '12' => 'Construção civil, subitens 7.02 e 7.05 - Anexo III',
+                '13' => 'Construção civil, subitens 7.02 e 7.05 - Anexo IV',
+                '14' => 'Prestação de serviços - Anexo IV',
+                '90' => 'Operações não tributadas',
+            ]),
+            'optante_sn' => in_array($d('prest/regTrib/opSimpNac'), ['2', '3'], true),
+            'regime_ibs_sn' => $this->rotulo($d('prest/regTrib/regApIBSCBSSN'), [
+                '1' => 'IBS e CBS apurados pelo SN', '2' => 'CBS pelo SN e IBS pelo regime regular', '3' => 'IBS e CBS pelo regime regular',
+            ]),
+            'receita_sn' => $this->dinheiro($n('IBSCBS/valores/vReceitaBrutaSN')),
+            'aliquota_ibs_sn' => $this->percentual($n('IBSCBS/totCIBS/gTribSN/pIBSSN')),
+            'valor_ibs_sn' => $this->dinheiro($n('IBSCBS/totCIBS/gTribSN/vIBSSN')),
+            'aliquota_cbs_sn' => $this->percentual($n('IBSCBS/totCIBS/gTribSN/pCBSSN')),
+            'valor_cbs_sn' => $this->dinheiro($n('IBSCBS/totCIBS/gTribSN/vCBSSN')),
             'numero_nfse' => $n('nNFSe'),
             'chave_acesso' => preg_replace('/^NFS/', '', (string) ($nota['Id'] ?? '')),
             'competencia' => $this->data($competencia),
@@ -146,20 +168,20 @@ class DanfseDataFactory
                 '100' => 'NFS-e Gerada', '102' => 'NFS-e de Decisão Judicial', '103' => 'NFS-e Avulsa', '107' => 'NFS-e MEI',
             ]),
             'finalidade' => $this->dominio('finNFSe', $finalidade !== '' ? $finalidade : $d('IBSCBS/finNFSe')),
-            'prestador' => $this->participante($prestador, $municipios, $emitente, $municipioPrestador === $municipioEmissao ? $n('xLocEmi') : ''),
+            'prestador' => $this->participante($prestador, $municipios, $tipoEmitente === '1' ? $emitente : null, $municipioPrestador === $municipioEmissao ? $n('xLocEmi') : ''),
             'simples_nacional' => $this->dominio('opSimpNac', $d('prest/regTrib/opSimpNac')),
             'regime_simples' => $this->dominio('regApTribSN', $d('prest/regTrib/regApTribSN')),
-            'tomador' => $this->participante($tomador, $municipios),
+            'tomador' => $this->participante($tomador, $municipios, $tipoEmitente === '2' ? $emitente : null),
             'destinatario' => $this->participante($destinatario, $municipios),
             'destinatario_tomador' => ($indicadorDestinatario !== '' ? $indicadorDestinatario : $d('IBSCBS/indDest')) === '0' && $tomador !== null,
-            'intermediario' => $this->participante($intermediario, $municipios),
-            'codigo_tributacao' => $this->juntar([$this->codigoNacional($codigoNacional), $d('serv/cServ/cTribMun')]),
+            'intermediario' => $this->participante($intermediario, $municipios, $tipoEmitente === '3' ? $emitente : null),
+            'codigo_tributacao' => $this->juntar([$this->codigoNacional($codigoNacional), LeiauteDps::especial($codigoNacional) ? '' : $d('serv/cServ/cTribMun')]),
             'codigo_nbs' => $this->codigoNbs($d('serv/cServ/cNBS')),
             'local_prestacao' => $this->juntar([
                 $this->municipio($municipios, $d('serv/locPrest/cLocPrestacao'), $n('xLocPrestacao')),
                 $d('serv/locPrest/cPaisPrestacao'),
             ]),
-            'descricao_codigo_tributacao' => $n('xTribMun') ?: ($n('xTribNac') ?: (TabelasFiscaisNfse::codigosDeTributacaoNacional()[$codigoNacional] ?? '')),
+            'descricao_codigo_tributacao' => (LeiauteDps::especial($codigoNacional) ? '' : $n('xTribMun')) ?: ($n('xTribNac') ?: (TabelasFiscaisNfse::codigosDeTributacaoNacional()[$codigoNacional] ?? '')),
             'descricao_servico' => $d('serv/cServ/xDescServ'),
             ...$this->tributacaoMunicipal($nota, $dps, $municipios),
             ...$this->tributacaoFederal($dps),
@@ -214,6 +236,7 @@ class DanfseDataFactory
         $m = fn (string $tag): string => $this->valor($dps, 'valores/trib/tribMun/'.$tag);
         $tipo = $m('tribISSQN');
         $ajusteBase = $n('vCalcAjusteBCISSQN');
+        $ajusteDeclarado = $this->valor($dps, 'valores/vAjusteBC/vAjusteBCISSQN');
         $deducaoApurada = $n('vCalcDR');
 
         return [
@@ -241,7 +264,7 @@ class DanfseDataFactory
                 '1' => 'Isenção', '2' => 'Redução da BC em percentual', '3' => 'Redução da BC em reais', '4' => 'Alíquota Diferenciada',
             ]),
             'calculo_beneficio' => $this->dinheiro($n('vCalcBM') ?: $m('BM/vRedBCBM')),
-            'deducoes_iss' => $ajusteBase !== '' ? $this->dinheiro($ajusteBase) : $this->somar(
+            'deducoes_iss' => $ajusteBase !== '' || $ajusteDeclarado !== '' ? $this->somar($ajusteDeclarado, $ajusteBase) : $this->somar(
                 $deducaoApurada !== '' ? $deducaoApurada : $this->valor($dps, 'valores/vDedRed/vDR'),
                 $this->valor($nota, 'IBSCBS/valores/vCalcReeRepRes'),
             ),
@@ -293,7 +316,11 @@ class DanfseDataFactory
         $ibsCbs = $this->no($nota, 'IBSCBS');
         $i = fn (string $tag): string => $this->valor($ibsCbs, $tag);
         $d = fn (string $tag): string => $this->valor($dps, $tag);
-        $tributacao = $this->no($dps, 'IBSCBS/valores/trib/gIBSCBS');
+        $tributacao = $this->no($dps, 'IBSCBS/valores/trib');
+        if ($this->valor($tributacao, 'CST') === '') {
+            $tributacao = $this->no($tributacao, 'gIBSCBS');
+        }
+        $especial = LeiauteDps::especial($d('serv/cServ/cTribNac'));
         $localidade = $i('cLocalidadeIncid');
         $ibs = $i('totCIBS/gIBS/vIBSTot');
         $cbs = $i('totCIBS/gCBS/vCBS');
@@ -304,13 +331,14 @@ class DanfseDataFactory
             'ibscbs_indicador_operacao' => $this->juntar([
                 $d('IBSCBS/cIndOp'), $localidade, $this->municipio($municipios, $localidade, $i('xLocalidadeIncid')),
             ]),
-            'ibscbs_exclusoes' => $ibsCbs === null ? '' : $this->somar(
+            'ibscbs_ajustes' => $ibsCbs === null ? '' : ltrim($this->somar(
                 $d('valores/vDescCondIncond/vDescIncond'),
                 $ajusteBase !== '' ? $ajusteBase : $i('valores/vCalcReeRepRes'),
-                $this->valor($nota, 'valores/vISSQN'),
+                $especial ? $i('valores/vCalcAjusteBCLocImoveis') : $this->valor($nota, 'valores/vISSQN'),
+                $d('valores/vAjusteBC/vAjusteBCIBSCBSComExt'),
                 $d('valores/trib/tribFed/piscofins/vPis'),
                 $d('valores/trib/tribFed/piscofins/vCofins'),
-            ),
+            ), '-'),
             'ibscbs_base' => $this->dinheiro($i('valores/vBC')),
             'ibscbs_reducoes_aliquota' => $this->juntarPosicoes([
                 $this->percentual($i('valores/uf/pRedAliqUF')),
@@ -330,7 +358,59 @@ class DanfseDataFactory
             'cbs_aliquota_efetiva' => $this->percentual($i('valores/fed/pAliqEfetCBS')),
             'cbs_valor' => $this->dinheiro($cbs),
             'ibscbs_total' => $this->somar($ibs, $cbs),
-            'valor_liquido_com_ibscbs' => $this->dinheiro($i('totCIBS/vTotNF')),
+            'valor_liquido_com_ibscbs' => $this->dinheiro($this->no($dps, 'IBSCBS') === null ? $this->valor($nota, 'valores/vLiq') : $i('totCIBS/vTotNF')),
+        ];
+    }
+
+    /**
+     * @param  array<string, array{nome: string, uf: string}>  $municipios
+     * @return array<string, mixed>
+     */
+    private function detalhesEspeciais(?SimpleXMLElement $dps, array $municipios): array
+    {
+        $ibs = $this->no($dps, 'IBSCBS');
+        $codigo = $this->valor($ibs, 'imovel/cMun');
+        $locacao = $this->no($ibs, 'imovel/gLocacao');
+        $unidades = [];
+        foreach ($this->no($ibs, 'imovel/gUnidImob') ?? [] as $unidade) {
+            $unidades[] = [
+                $this->valor($unidade, 'cCIB') ?: $this->juntar([
+                    $this->valor($unidade, 'end/xLgr'), $this->valor($unidade, 'end/nro'), $this->valor($unidade, 'end/xCpl'),
+                    $this->valor($unidade, 'end/xBairro'), $this->cep($this->valor($unidade, 'end/CEP')),
+                ], ', '),
+                $this->valor($unidade, 'inscImobFisc'),
+            ];
+        }
+
+        $bens = [];
+        foreach ($this->no($ibs, 'bensMoveis') ?? [] as $bem) {
+            $bens[] = [$this->valor($bem, 'cNCMBemMovel'), $this->valor($bem, 'xNCMBemMovel'), $this->valor($bem, 'qtdNCMBemMovel')];
+            if (count($bens) > 10) {
+                break;
+            }
+        }
+
+        $condominio = $this->no($ibs, 'condominios');
+        $lancamentos = [];
+        foreach (['Cobranca', 'Desconto'] as $tipo) {
+            $lancamentos[$tipo] = [];
+            foreach ($this->no($condominio, 'g'.$tipo) ?? [] as $item) {
+                $lancamentos[$tipo][] = [$this->valor($item, 'tp'.$tipo), $this->valor($item, 'xTp'.$tipo), $this->dinheiro($this->valor($item, 'v'.$tipo))];
+            }
+        }
+
+        return [
+            'municipio' => $this->juntar([$codigo, $this->municipio($municipios, $codigo)]),
+            'vencimento' => $this->data($this->valor($locacao, 'dVencOrig')),
+            'copropriedade' => $this->percentual($this->valor($locacao, 'pCopropriedade')),
+            'valor_operacao' => $this->dinheiro($this->valor($locacao, 'vTotOper')),
+            'incondicionado' => $this->dinheiro($this->valor($locacao, 'vDescIncondTot')),
+            'condicionado' => $this->dinheiro($this->valor($locacao, 'vDescCondTot')),
+            'unidades' => $unidades,
+            'bens' => $bens,
+            'vencimento_condominio' => $this->data($this->valor($condominio, 'dVencOrig')),
+            'cobrancas' => $lancamentos['Cobranca'],
+            'descontos' => $lancamentos['Desconto'],
         ];
     }
 
@@ -347,10 +427,15 @@ class DanfseDataFactory
         }
 
         $campos = [
-            'Inf. Cont.' => $d('serv/infoCompl/xInfComp'),
             'NFS-e Subst.' => $d('subst/chSubstda'),
+            'Inf. Cont.' => $d('serv/infoCompl/xInfComp'),
             'Doc. Ref.' => $d('serv/infoCompl/docRef'),
-            'Cod. Obra' => $d('serv/obra/cObra'),
+            'Inf. Obra - Cód. Obra' => $d('serv/obra/cObra'),
+            'Inf. Obra - CIB' => $d('serv/obra/cCIB'),
+            'Inf. Obra - CEP' => $this->cep($d('serv/obra/end/CEP')),
+            'Inf. Obra - CEP Ext.' => $d('serv/obra/end/endExt/cEndPost'),
+            'Inf. Imóvel - CIB' => $d('IBSCBS/imovel/cCIB'),
+            'Inf. Imóvel - CEP' => $this->cep($d('IBSCBS/imovel/end/CEP')),
             'Insc. Imob.' => $d('IBSCBS/imovel/inscImobFisc') ?: $d('serv/obra/inscImobFisc'),
             'Cod. Evt.' => $d('serv/atvEvento/idAtvEvt'),
             'Doc. Tec.' => $d('serv/infoCompl/idDocTec'),
@@ -363,6 +448,17 @@ class DanfseDataFactory
         foreach ($campos as $titulo => $valor) {
             if ($valor !== '') {
                 $partes[] = $titulo.': '.$valor;
+            }
+        }
+
+        if (! LeiauteDps::especial($d('serv/cServ/cTribNac'))) {
+            foreach ($this->no($dps, 'IBSCBS/imovel/gUnidImob') ?? [] as $unidade) {
+                foreach (['cCIB' => 'Inf. Imóvel - CIB', 'end/CEP' => 'Inf. Imóvel - CEP', 'inscImobFisc' => 'Insc. Imob.'] as $tag => $rotulo) {
+                    $valor = $this->valor($unidade, $tag);
+                    if ($valor !== '') {
+                        $partes[] = $rotulo.': '.$valor;
+                    }
+                }
             }
         }
 
@@ -385,10 +481,10 @@ class DanfseDataFactory
 
         $simples = $this->percentual($this->valor($totais, 'pTotTribSN'));
         if ($simples !== '') {
-            $tributos[] = 'Simples Nacional: '.$simples;
+            return 'Alíquota no Simples Nacional: '.$simples;
         }
 
-        return 'Totais Aproximados dos Tributos cf. Lei nº 12.741/2012: '.implode(' | ', $tributos);
+        return 'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: '.implode(' | ', $tributos);
     }
 
     /**

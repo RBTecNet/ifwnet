@@ -37,7 +37,7 @@ class ObterPdfNfseAction
         }
 
         $versaoXml = hash('sha256', (string) $nfse->xml_nfse);
-        $caminhoRelativo = "nfse/nt008-v102/{$chaveAcesso}-{$nfse->status}-{$versaoXml}.pdf";
+        $caminhoRelativo = "nfse/nt008-v10301/{$chaveAcesso}-{$nfse->status}-{$versaoXml}.pdf";
         if (filled($nfse->xml_nfse) && $disk->exists($caminhoRelativo)) {
             return $disk->path($caminhoRelativo);
         }

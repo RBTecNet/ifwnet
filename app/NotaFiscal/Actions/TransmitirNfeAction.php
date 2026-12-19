@@ -90,6 +90,7 @@ class TransmitirNfeAction
                 (int) $nfe->cedente_id,
                 (int) $nfe->serie,
                 $nfe->ambiente,
+                $nfe->modelo,
             );
 
             $nfe->update(['numero' => $numero]);

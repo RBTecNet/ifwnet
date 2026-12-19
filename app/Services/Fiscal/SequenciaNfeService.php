@@ -21,11 +21,12 @@ use Illuminate\Support\Facades\DB;
  */
 class SequenciaNfeService
 {
-    public function proximoNumero(int $cedenteId, int $serie, AmbienteNfe $ambiente): int
+    public function proximoNumero(int $cedenteId, int $serie, AmbienteNfe $ambiente, int $modelo = 55): int
     {
-        return DB::transaction(function () use ($cedenteId, $serie, $ambiente): int {
+        return DB::transaction(function () use ($cedenteId, $serie, $modelo, $ambiente): int {
             $sequencia = DB::table('nfe_numeracoes')
                 ->where('cedente_id', $cedenteId)
+                ->where('modelo', $modelo)
                 ->where('serie', $serie)
                 ->where('ambiente', $ambiente->value)
                 ->lockForUpdate()
@@ -35,6 +36,7 @@ class SequenciaNfeService
                 DB::table('nfe_numeracoes')->insert([
                     'tenant_id' => $this->tenantDoCedente($cedenteId),
                     'cedente_id' => $cedenteId,
+                    'modelo' => $modelo,
                     'serie' => $serie,
                     'ambiente' => $ambiente->value,
                     'proximo_numero' => 2,
@@ -64,10 +66,11 @@ class SequenciaNfeService
     /**
      * Numero que sera usado na proxima nota, sem consumi-lo. Serve so para exibir na tela.
      */
-    public function espiarProximoNumero(int $cedenteId, int $serie, AmbienteNfe $ambiente): int
+    public function espiarProximoNumero(int $cedenteId, int $serie, AmbienteNfe $ambiente, int $modelo = 55): int
     {
         $proximo = DB::table('nfe_numeracoes')
             ->where('cedente_id', $cedenteId)
+            ->where('modelo', $modelo)
             ->where('serie', $serie)
             ->where('ambiente', $ambiente->value)
             ->value('proximo_numero');
@@ -92,11 +95,13 @@ class SequenciaNfeService
         int $serie,
         AmbienteNfe $ambiente,
         int $ultimaNotaEmitida,
+        int $modelo = 55,
     ): void {
         $proximo = max(1, $ultimaNotaEmitida + 1);
 
         $maiorJaUsado = (int) Nfe::query()
             ->where('cedente_id', $cedenteId)
+            ->where('modelo', $modelo)
             ->where('serie', $serie)
             ->where('ambiente', $ambiente->value)
             ->max('numero');
@@ -108,9 +113,10 @@ class SequenciaNfeService
             );
         }
 
-        DB::transaction(function () use ($cedenteId, $serie, $ambiente, $proximo): void {
+        DB::transaction(function () use ($cedenteId, $serie, $modelo, $ambiente, $proximo): void {
             $sequencia = DB::table('nfe_numeracoes')
                 ->where('cedente_id', $cedenteId)
+                ->where('modelo', $modelo)
                 ->where('serie', $serie)
                 ->where('ambiente', $ambiente->value)
                 ->lockForUpdate()
@@ -120,6 +126,7 @@ class SequenciaNfeService
                 DB::table('nfe_numeracoes')->insert([
                     'tenant_id' => $this->tenantDoCedente($cedenteId),
                     'cedente_id' => $cedenteId,
+                    'modelo' => $modelo,
                     'serie' => $serie,
                     'ambiente' => $ambiente->value,
                     'proximo_numero' => $proximo,
@@ -148,9 +155,9 @@ class SequenciaNfeService
      *
      * @return array<int, int>
      */
-    public function buracosNaSequencia(int $cedenteId, int $serie, AmbienteNfe $ambiente): array
+    public function buracosNaSequencia(int $cedenteId, int $serie, AmbienteNfe $ambiente, int $modelo = 55): array
     {
-        $proximo = $this->espiarProximoNumero($cedenteId, $serie, $ambiente);
+        $proximo = $this->espiarProximoNumero($cedenteId, $serie, $ambiente, $modelo);
 
         if ($proximo <= 1) {
             return [];
@@ -159,6 +166,7 @@ class SequenciaNfeService
         $usados = Nfe::query()
             ->withTrashed()
             ->where('cedente_id', $cedenteId)
+            ->where('modelo', $modelo)
             ->where('serie', $serie)
             ->where('ambiente', $ambiente->value)
             ->whereNotNull('numero')
@@ -169,6 +177,7 @@ class SequenciaNfeService
 
         $primeiro = (int) Nfe::query()
             ->where('cedente_id', $cedenteId)
+            ->where('modelo', $modelo)
             ->where('serie', $serie)
             ->where('ambiente', $ambiente->value)
             ->min('numero');
@@ -178,7 +187,7 @@ class SequenciaNfeService
             return [];
         }
 
-        $inutilizados = $this->numerosJaInutilizados($cedenteId, $serie, $ambiente);
+        $inutilizados = $this->numerosJaInutilizados($cedenteId, $serie, $ambiente, $modelo);
 
         $buracos = [];
 
@@ -194,12 +203,13 @@ class SequenciaNfeService
     /**
      * @return array<int, int>
      */
-    private function numerosJaInutilizados(int $cedenteId, int $serie, AmbienteNfe $ambiente): array
+    private function numerosJaInutilizados(int $cedenteId, int $serie, AmbienteNfe $ambiente, int $modelo = 55): array
     {
         $numeros = [];
 
         $faixas = NfeInutilizacao::query()
             ->where('cedente_id', $cedenteId)
+            ->where('modelo', $modelo)
             ->where('serie', $serie)
             ->where('ambiente', $ambiente->value)
             ->where('status', NfeInutilizacao::STATUS_REGISTRADA)
