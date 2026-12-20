@@ -1,0 +1,125 @@
+name: ifw-fiscal
+
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:?Configure DB_DATABASE in deploy/.env}
+      MARIADB_USER: ${DB_USERNAME:?Configure DB_USERNAME in deploy/.env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Configure DB_PASSWORD in deploy/.env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Configure DB_ROOT_PASSWORD in deploy/.env}
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: https://nfse.fssdev.com.br
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      SESSION_DRIVER: database
+      DB_QUEUE_RETRY_AFTER: "660"
+      FISCAL_NSU_SCHEDULE: "false"
+      NFSE_NACIONAL_AMBIENTE: homologacao
+    ports:
+      - "127.0.0.1:18081:80"
+    command:
+      - sh
+      - -lc
+      - php artisan migrate --force && exec apache2-foreground
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /var/www/html/.env
+        read_only: true
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      backend: {}
+      egress: {}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "$$r=@file_get_contents('http://127.0.0.1/up'); exit($$r === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    init: true
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: https://nfse.fssdev.com.br
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      DB_QUEUE_RETRY_AFTER: "660"
+    command:
+      - php
+      - artisan
+      - queue:work
+      - database
+      - --sleep=1
+      - --tries=1
+      - --timeout=300
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /var/www/html/.env
+        read_only: true
+      - app-storage:/var/www/html/storage
+      - app-bootstrap-cache:/var/www/html/bootstrap/cache
+    networks:
+      - backend
+      - egress
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
+networks:
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${IFW_BACKEND_SUBNET:-10.213.88.0/24}
+  egress:
+    ipam:
+      config:
+        - subnet: ${IFW_EGRESS_SUBNET:-10.212.88.0/24}
+
+volumes:
+  db-data:
+  app-storage:
+  app-bootstrap-cache:

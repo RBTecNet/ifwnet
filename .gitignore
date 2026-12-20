@@ -3,6 +3,8 @@
 .env
 .env.backup
 .env.production
+*.pfx
+*:Zone.Identifier
 .phpactor.json
 .phpunit.result.cache
 /.codex/

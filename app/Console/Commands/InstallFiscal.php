@@ -15,8 +15,9 @@ class InstallFiscal extends Command
 
     public function handle(): int
     {
-        if (! is_file(base_path('.env'))) {
-            copy(base_path('.env.example'), base_path('.env'));
+        $environmentFile = app()->environmentPath().'/.env';
+        if (! is_file($environmentFile)) {
+            copy(base_path('.env.example'), $environmentFile);
             $this->warn('.env criado. Configure o banco e execute novamente.');
 
             return self::FAILURE;

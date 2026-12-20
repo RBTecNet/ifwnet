@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Cedente extends Model
 {
@@ -23,6 +24,11 @@ class Cedente extends Model
     public function configuracaoNfe()
     {
         return $this->hasOne(NfeConfiguracao::class);
+    }
+
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_cedente')->withTimestamps();
     }
 
     public static function nomeVisivel()

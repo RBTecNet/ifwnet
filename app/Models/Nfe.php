@@ -25,6 +25,7 @@ class Nfe extends Model
     protected $table = 'nfes';
 
     protected $fillable = [
+        'project_id',
         'cedente_id',
         'cliente_id',
         'natureza_operacao_id',

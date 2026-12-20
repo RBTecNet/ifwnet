@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('auth/token', [AuthController::class, 'token'])->middleware('throttle:auth');
-    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    Route::middleware(['auth:sanctum', 'project.access', 'throttle:api'])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'revoke']);
         Route::get('lotes', [BatchController::class, 'index']);
         Route::get('lotes/{lote}', [BatchController::class, 'show']);
@@ -60,8 +60,8 @@ Route::prefix('v1')->group(function () {
             Route::post('nfses/{nfse}/transmitir', [NfseController::class, 'transmitir']);
             Route::post('nfses/{nfse}/consultar', [NfseController::class, 'consultar']);
             Route::post('nfses/{nfse}/cancelar', [NfseController::class, 'cancelar']);
-            Route::post('nfses/{nfse}/substituir',[NfseController::class, 'substituir']);
-            Route::post('empresas/{empresa}/nsu/{tipo}/sincronizar',[NsuController::class, 'sincronizar']);
+            Route::post('nfses/{nfse}/substituir', [NfseController::class, 'substituir']);
+            Route::post('empresas/{empresa}/nsu/{tipo}/sincronizar', [NsuController::class, 'sincronizar']);
         });
     });
 });
