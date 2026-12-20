@@ -11,6 +11,7 @@ use App\NotaFiscal\Actions\TransmitirNfeAction;
 use App\NotaFiscal\Support\DanfeGenerator;
 use App\NotaNacional\Actions\EnviarDpsAction;
 use App\NotaNacional\Actions\GerarDanfseRecebidaAction;
+use App\NotaNacional\Exceptions\NfseRejeitadaException;
 use App\NotaNacional\Support\DanfsePdfGenerator;
 use App\Services\Fiscal\FiscalGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,21 +39,30 @@ class ProcessFiscalBatch implements ShouldQueue
         if ($b->status !== 'pendente') {
             return;
         }
-        $resource = $this->resolveBatchResource($b);
-        $lock = Cache::lock('fiscal-guard-'.$resource, config('fiscal.lock_seconds'));
-        if (! $lock->get()) {
-            $this->release(15);
-
-            return;
-        }
-        $owner = null;
+        $resources = $this->resolveBatchResources($b);
+        $acquiredLocks = [];
+        $acquiredGuards = [];
         $retainGuard = true;
         try {
-            $owner = app(FiscalGuard::class)->acquire($resource);
-            if (! $owner) {
-                $this->release(15);
+            foreach ($resources as $resource) {
+                $lock = Cache::lock('fiscal-guard-'.$resource, config('fiscal.lock_seconds'));
+                if (! $lock->get()) {
+                    $retainGuard = false;
+                    $this->release(15);
 
-                return;
+                    return;
+                }
+                $acquiredLocks[$resource] = $lock;
+            }
+            foreach ($resources as $resource) {
+                $owner = app(FiscalGuard::class)->acquire($resource);
+                if (! $owner) {
+                    $retainGuard = false;
+                    $this->release(15);
+
+                    return;
+                }
+                $acquiredGuards[$resource] = $owner;
             }
             $b->update(['status' => 'processando']);
             $results = [];
@@ -92,7 +102,7 @@ class ProcessFiscalBatch implements ShouldQueue
                     }
                 } catch (\Throwable $e) {
                     $results[] = ['id' => $id, 'status' => 'erro', 'referencia' => class_basename($e)];
-                    if ($b->acao === 'transmitir' && ! $e instanceof ModelNotFoundException) {
+                    if ($b->acao === 'transmitir' && ! $e instanceof ModelNotFoundException && ! $e instanceof NfseRejeitadaException) {
                         $b->update(['resultados' => $results]);
 
                         return;
@@ -106,17 +116,27 @@ class ProcessFiscalBatch implements ShouldQueue
             $b->update(['status' => collect($results)->contains('status', 'erro') ? 'concluido_com_erros' : 'concluido', 'arquivo' => $path]);
             $retainGuard = false;
         } finally {
-            if ($owner && ! $retainGuard) {
-                app(FiscalGuard::class)->release($owner, $resource);
+            if (! $retainGuard) {
+                foreach ($acquiredGuards as $resource => $owner) {
+                    app(FiscalGuard::class)->release($owner, $resource);
+                }
             }
-            $lock->release();
+            foreach ($acquiredLocks as $lock) {
+                $lock->release();
+            }
         }
     }
 
-    private function resolveBatchResource(FiscalBatch $b): string
+    /**
+     * Adquire sempre os guards por empresa em ordem deterministica para evitar deadlock
+     * e impedir que um lote misto ignore travas retidas de uma empresa especifica.
+     *
+     * @return list<string>
+     */
+    private function resolveBatchResources(FiscalBatch $b): array
     {
         if (empty($b->itens)) {
-            return FiscalGuard::FALLBACK;
+            return [FiscalGuard::FALLBACK];
         }
 
         $cedenteIds = match ($b->tipo) {
@@ -127,9 +147,15 @@ class ProcessFiscalBatch implements ShouldQueue
             default => collect(),
         };
 
-        return $cedenteIds->count() === 1
-            ? FiscalGuard::forCedente((int) $cedenteIds->first())
-            : FiscalGuard::FALLBACK;
+        $resources = $cedenteIds
+            ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
+            ->map(fn ($id) => FiscalGuard::forCedente((int) $id))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return $resources !== [] ? $resources : [FiscalGuard::FALLBACK];
     }
 
     private function findDocument(string $tipo, int $id): Nfe|Nfse|NfeRecebida|NfseRecebida
