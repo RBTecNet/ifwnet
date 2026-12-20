@@ -12,6 +12,7 @@ namespace App\Enums\Fiscal;
 enum NfeStatus: string
 {
     case Rascunho = 'rascunho';
+    case Convertida = 'convertida';
     case Transmitindo = 'transmitindo';
     case AguardandoRetorno = 'aguardando_retorno';
     case Autorizada = 'autorizada';
@@ -23,6 +24,7 @@ enum NfeStatus: string
     {
         return match ($this) {
             self::Rascunho => 'Rascunho',
+            self::Convertida => 'Convertida em NF-e',
             self::Transmitindo => 'Enviando',
             self::AguardandoRetorno => 'Aguardando a Receita',
             self::Autorizada => 'Autorizada',
@@ -39,6 +41,7 @@ enum NfeStatus: string
     {
         return match ($this) {
             self::Rascunho => 'Ainda não foi enviada. Você pode alterar tudo.',
+            self::Convertida => 'A venda foi transferida para um rascunho de NF-e.',
             self::Transmitindo => 'Estamos enviando a nota para a Receita.',
             self::AguardandoRetorno => 'A Receita recebeu e ainda está processando. Consultamos sozinhos em instantes.',
             self::Autorizada => 'A nota valeu. Já pode enviar o PDF e o arquivo ao cliente.',
@@ -54,7 +57,7 @@ enum NfeStatus: string
     public function cor(): string
     {
         return match ($this) {
-            self::Rascunho => 'neutral',
+            self::Rascunho, self::Convertida => 'neutral',
             self::Transmitindo, self::AguardandoRetorno => 'blue',
             self::Autorizada => 'success',
             self::Rejeitada => 'warning',
@@ -66,6 +69,7 @@ enum NfeStatus: string
     {
         return match ($this) {
             self::Rascunho => 'pencil-square',
+            self::Convertida => 'document-duplicate',
             self::Transmitindo => 'paper-airplane',
             self::AguardandoRetorno => 'clock',
             self::Autorizada => 'check-badge',
@@ -81,13 +85,13 @@ enum NfeStatus: string
     public function transicoesPermitidas(): array
     {
         return match ($this) {
-            self::Rascunho => [self::Transmitindo],
+            self::Rascunho => [self::Transmitindo, self::Convertida],
             self::Transmitindo => [self::Autorizada, self::Rejeitada, self::Denegada, self::AguardandoRetorno, self::Rascunho],
             self::AguardandoRetorno => [self::Autorizada, self::Rejeitada, self::Denegada],
             // Recusada volta a ser editavel e pode ser reenviada com o mesmo numero.
             self::Rejeitada => [self::Transmitindo],
             self::Autorizada => [self::Cancelada],
-            self::Denegada, self::Cancelada => [],
+            self::Denegada, self::Cancelada, self::Convertida => [],
         };
     }
 

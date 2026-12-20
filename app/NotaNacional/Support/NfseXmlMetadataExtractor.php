@@ -72,6 +72,11 @@ class NfseXmlMetadataExtractor
         return $metadata;
     }
 
+    public static function chaveValida(string $chave): bool
+    {
+        return preg_match('/^[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]$/D', $chave) === 1;
+    }
+
     /**
      * Extrai o Id da DPS (atributo Id do elemento infDPS) do XML assinado da DPS.
      * Usado para reconciliar via GET /dps/{idDps} quando a SEFIN responde E0014 (DPS duplicada).

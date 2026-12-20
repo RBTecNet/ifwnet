@@ -81,8 +81,8 @@ class RegistrarDfeRecebidoAction
     {
         $dados = $this->parser->parseNfse($xml);
 
-        $prestador = preg_replace('/\D/', '', (string) $dados['prestador_documento']) ?? '';
-        $cnpjCedente = preg_replace('/\D/', '', (string) $cedente->cnpj) ?? '';
+        $prestador = (string) $dados['prestador_documento'];
+        $cnpjCedente = preg_replace('/[^0-9A-Z]/', '', strtoupper((string) $cedente->cnpj)) ?? '';
         $direcao = $prestador !== '' && $prestador === $cnpjCedente
             ? NfseRecebida::DIRECAO_EMITIDA
             : NfseRecebida::DIRECAO_TOMADA;
@@ -110,7 +110,7 @@ class RegistrarDfeRecebidoAction
                 'data_geracao_nsu' => $this->data($this->valor($item, 'DataHoraGeracao')),
                 'prestador_documento' => $prestador,
                 'prestador_nome' => $dados['prestador_nome'],
-                'tomador_documento' => $this->soDigitos($dados['tomador_documento']),
+                'tomador_documento' => $dados['tomador_documento'],
                 'tomador_nome' => $dados['tomador_nome'],
                 'valor_servico' => $dados['valor_servico'],
                 'valor_iss' => $dados['valor_iss'],
@@ -229,17 +229,6 @@ class RegistrarDfeRecebidoAction
         }
 
         return null;
-    }
-
-    private function soDigitos(?string $valor): ?string
-    {
-        if ($valor === null) {
-            return null;
-        }
-
-        $digitos = preg_replace('/\D/', '', $valor) ?? '';
-
-        return $digitos === '' ? null : $digitos;
     }
 
     private function data(mixed $valor): ?Carbon

@@ -5,9 +5,12 @@ namespace App\NotaNacional\Actions;
 use App\Models\Cedente;
 use App\Models\Fiscal;
 use App\NotaNacional\DTO\DpsData;
+use App\NotaNacional\DTO\TomadorData;
 use App\NotaNacional\Support\AmbienteNfse;
+use App\NotaNacional\Support\LeiauteDps;
 use App\NotaNacional\Tabelas\TabelasFiscaisNfse;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class PrepararDpsAction
@@ -40,18 +43,25 @@ class PrepararDpsAction
         );
 
         $blocoTributario = $this->resolverBlocoTributario($cedente, $cedente->fiscal);
-        $prestadorDocumento = $this->somenteNumeros($cedente->cnpj ?: (string) data_get($dados->prestador, 'documento'));
+        $prestadorDocumento = preg_replace('/[^0-9A-Z]/', '', strtoupper($cedente->cnpj ?: (string) data_get($dados->prestador, 'documento')));
         $tipoInscricao = $this->tipoInscricao($prestadorDocumento);
-        $leiaute = config('nfse_nacional.leiautes.'.AmbienteNfse::paraCedente($cedente));
-        if (! in_array($leiaute, ['nt009', 'nt009_20261124', 'v1.01'], true)) {
-            throw new RuntimeException('Leiaute da NFS-e não configurado para este ambiente.');
+        $versao = $contexto['versao'] ?? config('nfse_nacional.versoes_padrao.'.AmbienteNfse::paraCedente($cedente));
+        $leiaute = new LeiauteDps($versao);
+        $nt009 = $versao === '1.02';
+        $codigo = $dados->servico->codigoTributacaoNacional;
+        $semIss = str_starts_with($codigo, '99');
+        $grupos = $dados->grupos;
+        $destinatario = $dados->destinatario ? $this->montarParticipante($dados->destinatario) : null;
+        $indicadorDestinatario = $destinatario !== null ? '1' : '0';
+        $this->validarOperacao($dados, $nt009, $competencia);
+        $tributos = $leiaute->grupo('TCTribTotal', $grupos['totTrib'] ?? null, 'tributos_aproximados') ?? $blocoTributario['totTrib'];
+        if ($nt009) {
+            $this->validarRegime($blocoTributario['regTrib'], $tributos);
         }
-        $nt009 = in_array($leiaute, ['nt009', 'nt009_20261124'], true);
-        $destinatarioNaRaiz = $leiaute === 'nt009_20261124';
 
         return [
             'DPS' => [
-                'versao' => (string) config('nfse_nacional.versao_schema', '1.01'),
+                'versao' => $versao,
                 'infDPS' => [
                     'Id' => $this->gerarIdDps(
                         cLocEmi: $codigoMunicipioEmitente,
@@ -72,37 +82,45 @@ class PrepararDpsAction
                     'subst' => $this->substituicao($contexto),
                     'prest' => [
                         $tipoInscricao === '2' ? 'CNPJ' : 'CPF' => $prestadorDocumento,
-                        'IM' => $this->somenteNumeros($cedente->im) ?: null,
+                        'IM' => LeiauteDps::especial($codigo) ? null : ($this->somenteNumeros($cedente->im) ?: null),
                         'regTrib' => $blocoTributario['regTrib'],
                     ],
-                    'toma' => $this->montarTomador($dados),
-                    // Pacote oficial de 24/11: obrigatório mesmo sem o grupo IBS/CBS.
-                    ...($destinatarioNaRaiz ? ['indDest' => $dados->ibsCbs?->indicadorDestinatario ?? '0'] : []),
+                    'toma' => $this->montarParticipante($dados->tomador),
+                    'indDest' => $nt009 ? $indicadorDestinatario : null,
+                    'dest' => $nt009 ? $destinatario : null,
                     'serv' => [
                         'locPrest' => [
                             'cLocPrestacao' => $dados->servico->codigoMunicipioPrestacao,
                         ],
                         'cServ' => [
                             'cTribNac' => $dados->servico->codigoTributacaoNacional,
-                            'cTribMun' => $dados->servico->codigoTributacaoMunicipal,
+                            'cTribMun' => $dados->servico->codigoTributacaoMunicipal ?: null,
                             ...($nt009 ? ['cNBS' => $dados->servico->codigoNbs] : []),
                             'xDescServ' => $dados->servico->descricao,
                             ...($nt009 ? [] : ['cNBS' => $dados->servico->codigoNbs]),
                         ],
+                        'comExt' => $leiaute->grupo('TCComExterior', $grupos['comExt'] ?? null, 'servico.comercio_exterior'),
+                        'obra' => $leiaute->grupo('TCInfoObra', $grupos['obra'] ?? null, 'servico.obra'),
+                        'atvEvento' => $leiaute->grupo('TCAtvEvento', $grupos['atvEvento'] ?? null, 'servico.evento'),
+                        'infoCompl' => $leiaute->grupo('TCInfoCompl', $grupos['infoCompl'] ?? null, 'servico.informacoes_complementares'),
                     ],
                     'valores' => [
                         'vServPrest' => [
                             'vServ' => $this->formatDecimal($dados->valores->valorServico),
                         ],
+                        'vDescCondIncond' => $leiaute->grupo('TCVDescCondIncond', $grupos['vDescCondIncond'] ?? null, 'descontos'),
+                        'vAjusteBC' => $leiaute->grupo('TCInfoAjusteBC', $grupos['vAjusteBC'] ?? null, 'ajuste_base_calculo'),
                         'trib' => [
                             'tribMun' => [
-                                'tribISSQN' => 1,
+                                'tribISSQN' => $semIss ? 4 : ($grupos['tribISSQN'] ?? 1),
+                                'cPaisResult' => $grupos['cPaisResult'] ?? null,
                                 'tpRetISSQN' => $dados->valores->issRetido ? 2 : 1,
                             ],
-                            'totTrib' => $blocoTributario['totTrib'],
+                            'tribFed' => $leiaute->grupo('TCTribFederal', $grupos['tribFed'] ?? null, 'tributos_federais'),
+                            'totTrib' => $tributos,
                         ],
                     ],
-                    'IBSCBS' => $this->grupoIbsCbs($dados, $nt009, $destinatarioNaRaiz),
+                    'IBSCBS' => $this->grupoIbsCbs($dados, $leiaute, $nt009, $destinatario),
                 ],
             ],
             'meta' => [
@@ -112,53 +130,129 @@ class PrepararDpsAction
     }
 
     /**
-     * Grupo IBS/CBS da DPS, na ordem exigida pela sequence do XSD:
-     * finNFSe → indFinal → cIndOp → tpOper → gRefNFSe → tpEnteGov → indDest → dest →
-     * imovel → valores. Fora de ordem o esquema rejeita, mesmo com o conteúdo certo.
-     *
-     * Só os campos do caso comum entram aqui — prestação de serviço regular em que o
-     * tomador é o próprio destinatário. `dest` fica de fora de propósito: informá-lo com
-     * indDest = 0 é rejeição (E0910). No pacote de homologação de 24/11/2026,
-     * indDest/dest ficam em infDPS, depois de toma, e não dentro deste grupo.
-     *
+     * @param  array{opSimpNac: string, regApTribSN?: string, regEspTrib: string}  $regime
+     * @param  array<string, mixed>  $tributos
+     */
+    private function validarRegime(array $regime, array $tributos): void
+    {
+        $opcao = $regime['opSimpNac'];
+        if ($opcao === '3' && ! isset($regime['regApTribSN'])) {
+            throw ValidationException::withMessages(['regApTribSN' => 'Configure o regime de apuração do Simples Nacional da ME/EPP na empresa.']);
+        }
+
+        if ($opcao === '1' && ! isset($tributos['pTotTrib']) && ! isset($tributos['vTotTrib'])) {
+            throw ValidationException::withMessages(['tributos_aproximados' => 'Para não optantes, informe os totais aproximados em valores ou percentuais.']);
+        }
+        if (($opcao === '2' && isset($tributos['pTotTribSN'])) || ($opcao === '3' && isset($tributos['indTotTrib']))) {
+            throw ValidationException::withMessages(['tributos_aproximados' => 'Os totais aproximados são incompatíveis com a opção do Simples Nacional.']);
+        }
+    }
+
+    private function validarOperacao(DpsData $dados, bool $nt009, string $competencia): void
+    {
+        $codigo = $dados->servico->codigoTributacaoNacional;
+        $grupos = $dados->grupos;
+        $ibs = $dados->ibsCbs;
+        $especial = LeiauteDps::especial($codigo);
+        $erros = [];
+
+        if ($especial && (! $nt009 || ! isset(TabelasFiscaisNfse::codigosDeTributacaoNacional()[$codigo]))) {
+            $erros['servico.codigo_tributacao_nacional'] = 'Código não disponível nesta versão da DPS.';
+        }
+        if ($especial && ($dados->servico->codigoTributacaoMunicipal !== '' || (int) ($grupos['tribISSQN'] ?? 4) !== 4)) {
+            $erros['servico'] = 'Operação especial não admite código de tributação municipal nem incidência de ISSQN.';
+        }
+        if ((str_starts_with($codigo, '99') || (int) ($grupos['tribISSQN'] ?? 1) !== 1) && $dados->valores->issRetido) {
+            $erros['iss_retido'] = 'Operação sem incidência de ISSQN não admite retenção.';
+        }
+        if (! $nt009 && isset($grupos['vAjusteBC'])) {
+            $erros['ajuste_base_calculo'] = 'O grupo vAjusteBC exige a versão 1.02.';
+        }
+        if (isset($grupos['vAjusteBC']['vAjusteBCIBSCBSComExt']) && ($grupos['tribISSQN'] ?? 1) != 3) {
+            $erros['ajuste_base_calculo'] = 'O ajuste de comércio exterior pelo prestador exige exportação.';
+        }
+        if (isset($grupos['vAjusteBC']['pAjusteBCISSQN'], $grupos['vAjusteBC']['vAjusteBCISSQN'])) {
+            $erros['ajuste_base_calculo'] = 'Informe o ajuste do ISSQN em valor ou em percentual.';
+        }
+        if ($ibs === null && ($especial || (! $nt009 && $dados->destinatario !== null))) {
+            $erros['ibs_cbs'] = 'Informe IBS/CBS para esta operação.';
+        }
+
+        if ($ibs !== null) {
+            $classificacao = TabelasFiscaisNfse::classificacaoTributaria($ibs->classificacaoTributaria);
+            if ($competencia < '2026-01-01') {
+                $erros['ibs_cbs'] = 'IBS/CBS somente pode ser declarado a partir de janeiro de 2026.';
+            }
+            if (! $classificacao || $classificacao['cst'] !== $ibs->situacaoTributaria) {
+                $erros['ibs_cbs.classificacao_tributaria'] = 'Classificação inexistente ou incompatível com o CST da NFS-e.';
+            } else {
+                $exige = ! $nt009 || TabelasFiscaisNfse::exigeTributacaoIbsCbs($ibs->situacaoTributaria);
+                if ($exige && ! isset(TabelasFiscaisNfse::indicadoresDeOperacao()[$ibs->indicadorOperacao])) {
+                    $erros['ibs_cbs.indicador_operacao'] = 'Informe um indicador de operação válido para NFS-e.';
+                }
+                if (! $exige && ($ibs->indicadorOperacao !== null || isset($grupos['gIBSCBS']))) {
+                    $erros['ibs_cbs'] = 'O CST não admite cIndOp nem gIBSCBS.';
+                }
+                if ($classificacao['exige_tributacao_regular'] !== isset($grupos['gIBSCBS']['gTribRegular'])) {
+                    $erros['ibs_cbs.tributacao'] = 'Confira a exigência de tributação regular para esta classificação.';
+                }
+            }
+            if ($nt009) {
+                $locacao = str_starts_with($codigo, '9903');
+                if ($locacao !== isset($grupos['imovel']['gLocacao']) || ($locacao && ! str_starts_with((string) $ibs->indicadorOperacao, '02'))) {
+                    $erros['ibs_cbs.imovel'] = 'O subitem 99.03 exige gLocacao e indicador de operação iniciado em 02.';
+                }
+                if (($codigo === '990401') !== isset($grupos['bensMoveis'])) {
+                    $erros['ibs_cbs.bens_moveis'] = 'Informe os bens móveis exclusivamente para 99.04.01.';
+                }
+                if (($codigo === '990501') !== isset($grupos['condominios']) || ($codigo === '990501' && ! isset($grupos['imovel']))) {
+                    $erros['ibs_cbs.condominios'] = 'O subitem 99.05 exige os dados do condomínio e do imóvel.';
+                }
+                if (in_array($ibs->indicadorOperacao, ['020101', '020201', '020301'], true) && empty($grupos['imovel']['gUnidImob'])) {
+                    $erros['ibs_cbs.imovel.gUnidImob'] = 'Informe as unidades imobiliárias desta operação.';
+                }
+            } elseif (isset($grupos['bensMoveis']) || isset($grupos['condominios'])) {
+                $erros['ibs_cbs'] = 'Bens móveis e condomínios exigem a versão 1.02.';
+            }
+        }
+
+        if ($erros) {
+            throw ValidationException::withMessages($erros);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $destinatario
      * @return array<string, mixed>|null
      */
-    private function grupoIbsCbs(DpsData $dados, bool $nt009, bool $destinatarioNaRaiz): ?array
+    private function grupoIbsCbs(DpsData $dados, LeiauteDps $leiaute, bool $nt009, ?array $destinatario): ?array
     {
-        $ibsCbs = $dados->ibsCbs;
-
-        if ($ibsCbs === null) {
+        $ibs = $dados->ibsCbs;
+        if ($ibs === null) {
             return null;
         }
 
-        if ($nt009) {
-            $exigeTributacao = TabelasFiscaisNfse::exigeTributacaoIbsCbs($ibsCbs->situacaoTributaria);
+        $grupos = $dados->grupos;
+        $classificacao = ['CST' => $ibs->situacaoTributaria, 'cClassTrib' => $ibs->classificacaoTributaria];
+        $tributacao = $leiaute->grupo('TCRTCInfoTributosSitClas', $grupos['gIBSCBS'] ?? null, 'ibs_cbs.tributacao');
+        $trib = $nt009
+            ? $classificacao + ['gIBSCBS' => TabelasFiscaisNfse::exigeTributacaoIbsCbs($ibs->situacaoTributaria) ? ($tributacao ?? '') : null]
+            : ['gIBSCBS' => $classificacao + ($tributacao ?? [])];
 
-            return [
-                'cIndOp' => $exigeTributacao ? $ibsCbs->indicadorOperacao : null,
-                ...($destinatarioNaRaiz ? [] : ['indDest' => $ibsCbs->indicadorDestinatario]),
-                'valores' => [
-                    'trib' => [
-                        'CST' => $ibsCbs->situacaoTributaria,
-                        'cClassTrib' => $ibsCbs->classificacaoTributaria,
-                        'gIBSCBS' => $exigeTributacao ? '' : null,
-                    ],
-                ],
-            ];
-        }
+        $bens = isset($grupos['bensMoveis'])
+            ? $leiaute->grupo('TCRTCInfoIBSCBS', ['bensMoveis' => $grupos['bensMoveis']], 'ibs_cbs')['bensMoveis']
+            : null;
 
         return [
-            'finNFSe' => $ibsCbs->finalidade,
-            'cIndOp' => $ibsCbs->indicadorOperacao,
-            'indDest' => $ibsCbs->indicadorDestinatario,
-            'valores' => [
-                'trib' => [
-                    'gIBSCBS' => [
-                        'CST' => $ibsCbs->situacaoTributaria,
-                        'cClassTrib' => $ibsCbs->classificacaoTributaria,
-                    ],
-                ],
-            ],
+            'finNFSe' => $nt009 ? null : $ibs->finalidade,
+            'indFinal' => $grupos['indFinal'] ?? null,
+            'cIndOp' => $ibs->indicadorOperacao,
+            'indDest' => $nt009 ? null : ($destinatario === null ? '0' : '1'),
+            'dest' => $nt009 ? null : $destinatario,
+            'imovel' => $leiaute->grupo('TCRTCInfoImovel', $grupos['imovel'] ?? null, 'ibs_cbs.imovel'),
+            'bensMoveis' => $bens,
+            'condominios' => $leiaute->grupo('TCRTCInfoCondominios', $grupos['condominios'] ?? null, 'ibs_cbs.condominios'),
+            'valores' => ['trib' => $trib],
         ];
     }
 
@@ -192,22 +286,22 @@ class PrepararDpsAction
     /**
      * @return array<string, mixed>
      */
-    private function montarTomador(DpsData $dados): array
+    private function montarParticipante(TomadorData $pessoa): array
     {
-        $documento = $this->somenteNumeros($dados->tomador->documento);
+        $documento = $pessoa->documento;
         $tipoDocumento = strlen($documento) === 14 ? 'CNPJ' : 'CPF';
 
         $tomador = [
             $tipoDocumento => $documento,
-            'xNome' => $dados->tomador->nome,
+            'xNome' => $pessoa->nome,
         ];
 
-        if (filled($dados->tomador->logradouro)) {
-            $logradouro = $this->campoEnderecoObrigatorio($dados->tomador->logradouro, 'logradouro', 255);
-            $numero = $this->numeroEndereco($dados->tomador->numero);
-            $bairro = $this->campoEnderecoObrigatorio($dados->tomador->bairro, 'bairro', 60);
-            $codigoMunicipio = $this->somenteNumeros((string) $dados->tomador->codigoMunicipio);
-            $cep = $this->somenteNumeros((string) $dados->tomador->cep);
+        if (filled($pessoa->logradouro)) {
+            $logradouro = $this->campoEnderecoObrigatorio($pessoa->logradouro, 'logradouro', 255);
+            $numero = $this->numeroEndereco($pessoa->numero);
+            $bairro = $this->campoEnderecoObrigatorio($pessoa->bairro, 'bairro', 60);
+            $codigoMunicipio = $this->somenteNumeros((string) $pessoa->codigoMunicipio);
+            $cep = $this->somenteNumeros((string) $pessoa->cep);
 
             if (strlen($codigoMunicipio) !== 7 || strlen($cep) !== 8) {
                 throw new RuntimeException('Endereço do tomador possui município IBGE ou CEP inválido para a NFS-e.');
@@ -220,10 +314,13 @@ class PrepararDpsAction
                 ],
                 'xLgr' => $logradouro,
                 'nro' => $numero,
-                'xCpl' => $this->campoEnderecoOpcional($dados->tomador->complemento, 156),
+                'xCpl' => $this->campoEnderecoOpcional($pessoa->complemento, 156),
                 'xBairro' => $bairro,
             ];
         }
+
+        $tomador['fone'] = $this->somenteNumeros($pessoa->telefone) ?: null;
+        $tomador['email'] = $pessoa->email;
 
         return $tomador;
     }
@@ -268,7 +365,6 @@ class PrepararDpsAction
             $opSimpNac = $this->opcaoSimplesNacionalDoCedente($cedente);
         }
 
-        // XSD sequence: opSimpNac → regApTribSN (opcional) → regEspTrib
         $regTrib = ['opSimpNac' => $opSimpNac];
 
         if ($opSimpNac === '3' && trim((string) $fiscal?->regApTribSN) !== '') {
@@ -291,9 +387,7 @@ class PrepararDpsAction
         return [
             'regime' => $opSimpNac === '2' ? 'mei' : 'simples_nacional',
             'regTrib' => $regTrib,
-            'totTrib' => [
-                'pTotTribSN' => '0.00',
-            ],
+            'totTrib' => $opSimpNac === '2' ? ['indTotTrib' => 0] : ['pTotTribSN' => '0.00'],
         ];
     }
 
@@ -314,37 +408,20 @@ class PrepararDpsAction
         };
     }
 
-    /**
-     * @return array{regime: string, regTrib: array<string, string>, totTrib: array<string, int|string>}
-     */
-    private function resolverPadrao(?Fiscal $fiscal): array
-    {
-        return [
-            'regime' => 'outro',
-            'regTrib' => [
-                'opSimpNac' => trim((string) ($fiscal?->opSimpNac ?: '1')),
-                'regEspTrib' => trim((string) ($fiscal?->regEspTrib ?: '0')),
-            ],
-            'totTrib' => [
-                'indTotTrib' => 0,
-            ],
-        ];
-    }
-
     private function gerarIdDps(string $cLocEmi, string $tpInscr, string $inscricao, string $serie, string $numeroDps): string
     {
         $codigoMunicipio = str_pad($this->somenteNumeros($cLocEmi), 7, '0', STR_PAD_LEFT);
-        $inscricaoNormalizada = str_pad($this->somenteNumeros($inscricao), 14, '0', STR_PAD_LEFT);
+        $inscricaoNormalizada = str_pad($inscricao, 14, '0', STR_PAD_LEFT);
         $serieNormalizada = str_pad($this->somenteNumeros($serie), 5, '0', STR_PAD_LEFT);
         $numeroNormalizado = str_pad($this->somenteNumeros($numeroDps), 15, '0', STR_PAD_LEFT);
 
-        $numeric = $codigoMunicipio.$tpInscr.$inscricaoNormalizada.$serieNormalizada.$numeroNormalizado;
+        $identificador = $codigoMunicipio.$tpInscr.$inscricaoNormalizada.$serieNormalizada.$numeroNormalizado;
 
-        if (strlen($numeric) !== 42) {
-            throw new RuntimeException(sprintf('Id numérico da DPS deve ter 42 dígitos. Gerado: %d', strlen($numeric)));
+        if (strlen($identificador) !== 42) {
+            throw new RuntimeException(sprintf('Id da DPS deve ter 42 caracteres além do prefixo. Gerado: %d', strlen($identificador)));
         }
 
-        return 'DPS'.$numeric;
+        return 'DPS'.$identificador;
     }
 
     private function tipoInscricao(string $documento): string

@@ -25,6 +25,7 @@ class NfeInutilizacao extends Model
     protected $table = 'nfe_inutilizacoes';
 
     protected $fillable = [
+        'modelo',
         'cedente_id',
         'ambiente',
         'serie',
@@ -43,6 +44,7 @@ class NfeInutilizacao extends Model
     protected function casts(): array
     {
         return [
+            'modelo' => 'integer',
             'ambiente' => AmbienteNfe::class,
             'serie' => 'integer',
             'numero_inicial' => 'integer',

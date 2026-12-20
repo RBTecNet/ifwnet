@@ -48,7 +48,9 @@ class PrepararNfeAction
 
         $this->identificacao($make, $nfe, $codigoMunicipioEmitente);
         $this->emitente($make, $nfe, $codigoMunicipioEmitente);
-        $this->destinatario($make, $nfe);
+        if ($nfe->modelo !== 65 || $nfe->cliente_id !== null) {
+            $this->destinatario($make, $nfe);
+        }
 
         foreach ($nfe->itens as $item) {
             $this->item($make, $nfe, $item);
@@ -72,6 +74,7 @@ class PrepararNfeAction
 
     private function identificacao(Make $make, Nfe $nfe, string $codigoMunicipioEmitente): void
     {
+        $presencial = $nfe->modelo === 65 || $nfe->nfce_origem_id !== null;
         $make->taginfNFe((object) ['versao' => '4.00']);
 
         $make->tagide((object) [
@@ -80,7 +83,7 @@ class PrepararNfeAction
             /** Codigo da nota, gravado na criacao e SEMPRE o mesmo em todo reenvio. */
             'cNF' => $nfe->codigo_numerico,
             'natOp' => $this->limitar($nfe->naturezaOperacao->nome, 60),
-            'mod' => 55,
+            'mod' => $nfe->modelo ?? 55,
             'serie' => (int) $nfe->serie,
             'nNF' => (int) $nfe->numero,
             'dhEmi' => ($nfe->transmitida_em ?? now())->format('Y-m-d\TH:i:sP'),
@@ -89,19 +92,19 @@ class PrepararNfeAction
             'idDest' => $nfe->destino_operacao,
             'cMunFG' => $codigoMunicipioEmitente,
             /** Retrato, emissao normal, sem contingencia. */
-            'tpImp' => 1,
+            'tpImp' => $nfe->modelo === 65 ? 4 : 1,
             'tpEmis' => 1,
             'tpAmb' => $nfe->ambiente->codigoSefaz(),
             'finNFe' => $nfe->chave_referenciada !== null ? 4 : 1,
             'indFinal' => $nfe->consumidor_final ? 1 : 0,
             /** 9 = operacao nao presencial (o padrao de quem vende e entrega). */
-            'indPres' => 9,
+            'indPres' => $presencial ? 1 : 9,
             /**
              * Venda nao presencial obriga a dizer se houve intermediador (marketplace, aplicativo).
              * 0 = venda direta, sem intermediador — que e o caso de quem vende pelo proprio sistema.
              * Sem este campo a SEFAZ recusa a nota (rejeicao 434).
              */
-            'indIntermed' => 0,
+            'indIntermed' => $presencial ? null : 0,
             'procEmi' => 0,
             'verProc' => 'Cronus',
         ]);
@@ -303,6 +306,7 @@ class PrepararNfeAction
                 'indPag' => $pagamento->a_prazo ? 1 : 0,
                 'tPag' => $pagamento->forma->value,
                 'vPag' => $this->numero($pagamento->valor, 2),
+                ...($pagamento->integracao ?? []),
             ]);
         }
 
@@ -355,7 +359,7 @@ class PrepararNfeAction
     private function nomeProduto(Nfe $nfe, NfeItem $item): string
     {
         if ($nfe->ambiente === AmbienteNfe::Homologacao && $item->ordem === 1) {
-            return self::NOME_DESTINATARIO_HOMOLOGACAO;
+            return $nfe->modelo === 65 ? 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : self::NOME_DESTINATARIO_HOMOLOGACAO;
         }
 
         return $item->descricao;

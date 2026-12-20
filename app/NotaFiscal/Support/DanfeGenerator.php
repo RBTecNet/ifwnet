@@ -5,6 +5,7 @@ namespace App\NotaFiscal\Support;
 use App\Models\Nfe;
 use App\NotaFiscal\Exceptions\NfeGatewayException;
 use App\NotaFiscal\Services\NfeXmlStorage;
+use NFePHP\DA\NFe\Danfce;
 use NFePHP\DA\NFe\Danfe;
 
 /**
@@ -20,14 +21,14 @@ class DanfeGenerator
 
     public function gerar(Nfe $nfe): string
     {
-        return $this->gerarDeCaminho($nfe->xml_path);
+        return $this->gerarDeCaminho($nfe->xml_path, $nfe->modelo ?? 55);
     }
 
     /**
      * A nota de compra tambem tem DANFE, e ela nao e um `Nfe` nosso: e o XML que a Receita
      * entregou. O papel sai do mesmo lugar — do XML autorizado — venha ele de onde vier.
      */
-    public function gerarDeCaminho(?string $caminho): string
+    public function gerarDeCaminho(?string $caminho, int $modelo = 55): string
     {
         $xml = $this->armazenamento->ler($caminho);
 
@@ -36,6 +37,10 @@ class DanfeGenerator
         }
 
         try {
+            if ($modelo === 65) {
+                return (new Danfce($xml))->render();
+            }
+
             $danfe = new Danfe($xml);
             $danfe->debugMode(false);
             $danfe->setDefaultFont('times');

@@ -11,10 +11,12 @@ use App\Models\NfeNaturezaOperacao;
 use App\Models\Produto;
 use App\NotaFiscal\DTO\PendenciaCadastro;
 use App\NotaFiscal\DTO\RascunhoNfe;
+use App\NotaFiscal\DTO\TributacaoOperacao;
 use App\NotaFiscal\Exceptions\NfeNaoPodeSerEmitidaException;
 use App\NotaFiscal\Services\NfeChecklistService;
 use App\NotaFiscal\Services\TributacaoIcmsResolver;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Transforma a escolha do usuario (para quem, o que, como recebe) numa nota pronta para enviar.
@@ -32,16 +34,26 @@ class MontarNfeAction
         private readonly TributacaoIcmsResolver $tributacao,
     ) {}
 
-    public function execute(RascunhoNfe $rascunho): Nfe
+    /** @return array{cedente: Cedente, cliente: Cliente, natureza: NfeNaturezaOperacao, configuracao: NfeConfiguracao, operacao: TributacaoOperacao} */
+    public function validar(RascunhoNfe $rascunho): array
     {
         $cedente = Cedente::query()->with('fiscal', 'configuracaoNfe')->findOrFail($rascunho->cedenteId);
-        $cliente = Cliente::query()->findOrFail($rascunho->clienteId);
+        $cliente = $rascunho->modelo === 65 && $rascunho->clienteId === null
+            ? new Cliente(['uf' => $cedente->uf, 'indicador_ie' => 9])
+            : Cliente::query()->findOrFail($rascunho->clienteId);
         $natureza = NfeNaturezaOperacao::query()->findOrFail($rascunho->naturezaOperacaoId);
 
         $configuracao = $cedente->configuracaoNfe;
 
         if ($configuracao === null || ! $configuracao->nfe_habilitada) {
             throw new NfeNaoPodeSerEmitidaException($this->checklist->doCedente($cedente));
+        }
+
+        if ($rascunho->modelo === 65) {
+            if ((int) $cliente->indicadorInscricaoEstadual() !== 9 || strtoupper((string) $cliente->uf) !== strtoupper((string) $cedente->uf)
+                || $natureza->exige_nota_referenciada || ! str_starts_with($natureza->cfop_dentro_estado, '5')) {
+                throw ValidationException::withMessages(['modelo' => 'A NFC-e exige venda interna a consumidor final não contribuinte.']);
+            }
         }
 
         $produtos = Produto::query()
@@ -80,15 +92,26 @@ class MontarNfeAction
             (string) $cedente->uf,
         );
 
+        return compact('cedente', 'cliente', 'natureza', 'configuracao', 'operacao');
+    }
+
+    public function execute(RascunhoNfe $rascunho): Nfe
+    {
+        [
+            'cedente' => $cedente, 'cliente' => $cliente, 'natureza' => $natureza,
+            'configuracao' => $configuracao, 'operacao' => $operacao,
+        ] = $this->validar($rascunho);
+
         return DB::transaction(function () use ($rascunho, $cedente, $cliente, $natureza, $configuracao, $operacao): Nfe {
             $nfe = Nfe::query()->create([
                 'cedente_id' => $cedente->id,
+                'modelo' => $rascunho->modelo,
                 'cliente_id' => $cliente->id,
                 'natureza_operacao_id' => $natureza->id,
                 'orcamento_id' => $rascunho->orcamentoId,
                 'status' => NfeStatus::Rascunho,
                 'ambiente' => $configuracao->ambiente_nfe,
-                'serie' => $configuracao->serie,
+                'serie' => $rascunho->serieNfce ?? $configuracao->serie,
                 /**
                  * Gerado uma unica vez: e o que mantem a chave de acesso estavel entre reenvios.
                  * Se ele mudasse a cada tentativa, um reenvio apos timeout viraria uma SEGUNDA
@@ -137,6 +160,7 @@ class MontarNfeAction
 
             $nfe->pagamentos()->create([
                 'forma' => $rascunho->formaPagamento,
+                'integracao' => $rascunho->integracao,
                 'a_prazo' => $rascunho->aPrazo,
                 'valor' => $nfe->valor_total,
             ]);
@@ -166,7 +190,7 @@ class MontarNfeAction
     ): array {
         $pendencias = [
             ...$this->checklist->doCedente($cedente),
-            ...$this->checklist->doCliente($cliente),
+            ...($cliente->exists ? $this->checklist->doCliente($cliente) : []),
         ];
 
         foreach ($produtos as $produto) {

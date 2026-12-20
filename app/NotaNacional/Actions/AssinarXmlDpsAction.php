@@ -4,6 +4,7 @@ namespace App\NotaNacional\Actions;
 
 use App\Models\Cedente;
 use App\Models\Fiscal;
+use App\NotaNacional\Support\LeiauteDps;
 use DOMDocument;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Log;
@@ -126,6 +127,8 @@ class AssinarXmlDpsAction
         $dsig->add509Cert($certs['cert'], true);
 
         $dsig->appendSignature($doc->documentElement);
+
+        (new LeiauteDps($doc->documentElement->getAttribute('versao')))->validar($doc);
 
         $xmlAssinado = $doc->saveXML();
 

@@ -14,6 +14,7 @@ class DependenciasNfe
         'storage/txtstructure310.json', 'storage/txtstructure400.json',
         'storage/txtstructure400_sebrae.json', 'storage/txtstructure400_v1.2.json',
         'storage/txtstructure400_v1.3.json', 'storage/uri_consulta_nfce.json',
+        'schemes/PL_010g/nfe_v4.00.xsd', 'schemes/PL_010g/enviNFe_v4.00.xsd',
         'schemes/PL_009_V4/nfe_v4.00.xsd', 'schemes/PL_009_V4/enviNFe_v4.00.xsd',
     ];
 

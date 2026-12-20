@@ -17,6 +17,7 @@ class NfeNumeracao extends Model
     protected $table = 'nfe_numeracoes';
 
     protected $fillable = [
+        'modelo',
         'cedente_id',
         'serie',
         'ambiente',
@@ -26,6 +27,7 @@ class NfeNumeracao extends Model
     protected function casts(): array
     {
         return [
+            'modelo' => 'integer',
             'serie' => 'integer',
             'proximo_numero' => 'integer',
         ];

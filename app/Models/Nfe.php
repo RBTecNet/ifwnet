@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * Nota fiscal de venda (modelo 55).
+ * Nota de venda (NF-e 55 ou NFC-e 65).
  */
 class Nfe extends Model
 {
@@ -26,6 +26,7 @@ class Nfe extends Model
 
     protected $fillable = [
         'project_id',
+        'modelo',
         'cedente_id',
         'cliente_id',
         'natureza_operacao_id',
@@ -67,6 +68,8 @@ class Nfe extends Model
     protected function casts(): array
     {
         return [
+            'modelo' => 'integer',
+            'nfce_origem_id' => 'integer',
             'status' => NfeStatus::class,
             'ambiente' => AmbienteNfe::class,
             'consumidor_final' => 'boolean',
@@ -84,7 +87,7 @@ class Nfe extends Model
 
     public function emitenteFiscal(): Cedente
     {
-        return $this->cedente->noAmbienteNfe($this->ambiente);
+        return $this->cedente->noAmbienteNfe($this->ambiente, $this->modelo ?? 55);
     }
 
     public function cedente(): BelongsTo

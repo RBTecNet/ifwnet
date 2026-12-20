@@ -120,10 +120,10 @@ class NfseRecebidaXmlParser
                 '//nfse:infEvento/nfse:dhEvento',
                 '//nfse:dhEvento',
             ]),
-            'chave_acesso' => $this->soDigitos($this->first($xpath, [
+            'chave_acesso' => $this->first($xpath, [
                 '//nfse:infEvento/nfse:chNFSe',
                 '//nfse:chNFSe',
-            ])),
+            ]),
             'motivo' => $this->first($xpath, [
                 '//nfse:infEvento/nfse:xMotivo',
                 '//nfse:xMotivo',
@@ -138,18 +138,7 @@ class NfseRecebidaXmlParser
             '//nfse:chNFSe',
         ]);
 
-        return $this->soDigitos($valor);
-    }
-
-    private function soDigitos(?string $valor): ?string
-    {
-        if ($valor === null) {
-            return null;
-        }
-
-        $digitos = preg_replace('/\D/', '', $valor) ?? '';
-
-        return $digitos === '' ? null : $digitos;
+        return $valor === null ? null : preg_replace('/^NFS/', '', $valor);
     }
 
     private function xpath(string $xml): ?DOMXPath

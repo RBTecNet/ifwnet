@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\Fiscal\AmbienteNfe;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Cedente extends Model
 {
+    public int $modeloNfe = 55;
+
     protected $table = 'cedentes';
 
     protected $guarded = ['id', 'tenant_id'];
@@ -36,9 +39,10 @@ class Cedente extends Model
         return config('app.name');
     }
 
-    public function noAmbienteNfe($ambiente): self
+    public function noAmbienteNfe(AmbienteNfe $ambiente, int $modelo = 55): self
     {
         $c = clone $this;
+        $c->modeloNfe = $modelo;
         $cfg = clone $this->configuracaoNfe;
         $cfg->ambiente_nfe = $ambiente;
         $c->setRelation('configuracaoNfe', $cfg);

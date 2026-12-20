@@ -38,7 +38,7 @@ class CancelarNfseAction
         ]);
 
         try {
-            $retorno = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente))->postSefin(
+            $retorno = NotaNacionalApiClient::forCedente($cedente, $this->http, AmbienteNfse::paraNota($nfse, $cedente), $nfse->versao_schema ?? '1.01')->postSefin(
                 '/nfse/'.$nfse->chave_acesso.'/eventos',
                 ['pedidoRegistroEventoXmlGZipB64' => base64_encode(gzencode($xml, 9))],
             );
@@ -63,10 +63,10 @@ class CancelarNfseAction
     private function xmlPedido(Nfse $nfse, string $motivo, string $codigoMotivo, Cedente $cedente): string
     {
         $chave = (string) $nfse->chave_acesso;
-        $documento = preg_replace('/\D/', '', (string) $nfse->prestador_cnpj);
+        $documento = preg_replace('/[^0-9A-Z]/', '', strtoupper((string) $nfse->prestador_cnpj));
         $document = new DOMDocument('1.0', 'UTF-8');
         $root = $document->createElementNS('http://www.sped.fazenda.gov.br/nfse', 'pedRegEvento');
-        $root->setAttribute('versao', '1.01');
+        $root->setAttribute('versao', $nfse->versao_schema ?? '1.01');
         $document->appendChild($root);
         $info = $document->createElementNS($root->namespaceURI, 'infPedReg');
         $info->setAttribute('Id', 'PRE'.$chave.'101101');
@@ -77,7 +77,9 @@ class CancelarNfseAction
         $evento = $document->createElementNS($root->namespaceURI, 'e101101');
         $info->appendChild($evento);
         foreach (['xDesc' => 'Cancelamento de NFS-e', 'cMotivo' => $codigoMotivo, 'xMotivo' => $motivo] as $nome => $valor) {
-            $evento->appendChild($document->createElementNS($root->namespaceURI, $nome, $valor));
+            $campo = $document->createElementNS($root->namespaceURI, $nome);
+            $campo->appendChild($document->createTextNode($valor));
+            $evento->appendChild($campo);
         }
 
         return (string) $document->saveXML();

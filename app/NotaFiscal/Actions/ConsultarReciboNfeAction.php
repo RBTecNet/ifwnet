@@ -24,7 +24,7 @@ class ConsultarReciboNfeAction
 
     public function execute(Nfe $nfe): Nfe
     {
-        if (blank($nfe->recibo)) {
+        if ($nfe->status === NfeStatus::Cancelada || blank($nfe->recibo)) {
             return $nfe;
         }
 

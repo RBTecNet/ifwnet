@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Durable idempotency: ambiguous remote failures are retained for manual reconciliation. */
 class FiscalOperation
@@ -51,7 +52,8 @@ class FiscalOperation
                 $completedNormally = $exception === null
                     || $exception instanceof ValidationException
                     || $exception instanceof ModelNotFoundException
-                    || $exception instanceof NfseRejeitadaException;
+                    || $exception instanceof NfseRejeitadaException
+                    || ($exception instanceof HttpException && $exception->getStatusCode() < 500);
             } catch (ValidationException|ModelNotFoundException $e) {
                 DB::table('api_operations')->where('id', $id)->delete();
                 $retainGuard = false;

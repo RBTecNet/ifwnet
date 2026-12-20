@@ -68,7 +68,7 @@ Revogue acessos com `php artisan fiscal:project:grant-user {projeto} {usuário} 
 
 ## Requisições e respostas
 
-Use JSON UTF-8, `Accept: application/json`, documentos e códigos sem pontuação e datas `YYYY-MM-DD`. IDs são os retornados pela própria API. Valores monetários são números na entrada e podem ser strings decimais na resposta. Um documento individual vem em `data`; paginação segue o formato Laravel, com `data`, `current_page`, `last_page` e URLs de navegação.
+Use JSON UTF-8, `Accept: application/json`, documentos e códigos sem pontuação e datas `YYYY-MM-DD`. IDs são os retornados pela própria API. Valores monetários são números na entrada e podem ser strings decimais na resposta. Os documentos fiscais individuais vêm em `data`. A consulta de um cadastro por ID retorna o objeto diretamente. A paginação segue o formato Laravel, com `data`, `current_page`, `last_page` e URLs de navegação.
 
 Todas as gravações de negócio, inclusive consultas fiscais via POST, exigem `Idempotency-Key` com 8 a 100 caracteres: letras, números, `_`, `.`, `:` ou `-`. Autenticação e revogação do token não exigem esse cabeçalho. Use uma chave nova por operação lógica e repita a mesma chave e o mesmo corpo ao repetir a chamada.
 
@@ -80,7 +80,7 @@ curl -X POST http://localhost:8000/api/v1/nfes/1/transmitir \
 
 A repetição concluída devolve o resultado gravado e `Idempotency-Replayed: true`. Corpo diferente com a mesma chave retorna `409`. A chave é isolada por projeto, operação e rota. Falha de comunicação ambígua conserva a operação pendente e impede repetição automática. A rota `POST /nfes/{nfe}/reconciliar` não substitui a recuperação do lock durável; quando uma operação ambígua mantém o lock, a consulta automática permanece bloqueada para evitar um segundo escritor concorrendo com uma resposta atrasada. Siga o procedimento operacional de `PLANO-LOCK-FISCAL.md`. Chamadas fiscais continuam serializadas por lock compartilhado.
 
-Códigos HTTP: `200` sucesso, `201` cadastro/preparação, `202` lote aceito, `401` autenticação, `404` recurso/arquivo ausente, `409` conflito ou pendência, `422` validação/rejeição fiscal, `429` limite de chamadas, `502` falha HTTP do serviço fiscal e `500` falha inesperada. Rejeição fiscal não é autorização: examine também `status`, `codigo_retorno`, `motivo_retorno` ou `mensagens_erro` do documento. Erros de validação incluem `message` e `errors`.
+Códigos HTTP: `200` sucesso, `201` cadastro/preparação, `202` lote aceito, `401` autenticação, `404` recurso/arquivo ausente, `409` conflito ou pendência, `422` validação/rejeição fiscal, `429` limite de chamadas, `502` falha HTTP do serviço fiscal, `504` timeout do WuzAPI e `500` falha inesperada. Rejeição fiscal não é autorização: examine também `status`, `codigo_retorno`, `motivo_retorno` ou `mensagens_erro` do documento. Erros de validação incluem `message` e `errors`.
 
 ## Preparar os cadastros
 
@@ -133,7 +133,7 @@ Produto:
 {"nome":"Produto exemplo","codigo_interno":"P001","ncm":"84713012","unidade":"UN","origem":0,"cst_csosn":"102","ativo":true}
 ```
 
-Unidades: `UN`, `KG`, `G`, `L`, `ML`, `CX`, `PCT`, `M`, `M2`, `M3`, `PAR`, `PÇ`, `PC`. Origem aceita os códigos de mercadoria `0` a `8`. `cest` e `ean` são opcionais. `cst_csosn` do produto têm prioridade sobre o padrão da natureza. Alíquota interna do ICMS vem do catálogo por UF, não do produto.
+Unidades: `UN`, `KG`, `G`, `L`, `ML`, `CX`, `PCT`, `M`, `M2`, `M3`, `PAR`, `PÇ`, `PC`. Origem aceita os códigos de mercadoria `0` a `8`. `cest` e `ean` são opcionais. `cst_csosn` do produto tem prioridade sobre o padrão da natureza. Alíquota interna do ICMS vem do catálogo por UF, não do produto.
 
 Natureza de operação:
 
@@ -159,7 +159,7 @@ Este número é um exemplo de entrada. Configure o percentual aplicável à oper
 {"ambiente_nfse":"homologacao","codigo_municipio_ibge":"3550308","opSimpNac":"3","regApTribSN":"1","regEspTrib":"0"}
 ```
 
-`ambiente_nfse`: `homologacao` ou `producao`. `opSimpNac`: `1` não optante, `2` MEI, `3` optante. `regApTribSN` admite `1`, `2`, `3` e é opcional; só é escrito no XML quando aplicável. `regEspTrib` admite `0` a `6`. Município precisa existir no catálogo. Senha e caminho do certificado não são retornados.
+`ambiente_nfse`: `homologacao` ou `producao`. `opSimpNac`: `1` não optante, `2` MEI, `3` optante. `regApTribSN` admite `1`, `2`, `3` e é exigido na preparação da DPS 1.02 para ME/EPP. `regEspTrib` admite `0` a `6`. Município precisa existir no catálogo. Senha e caminho do certificado não são retornados.
 
 `POST /empresas/{empresa}/certificado` recebe multipart, com `certificado` PFX/P12 até 2 MB e `senha`:
 
@@ -204,7 +204,7 @@ Itens: até 990; quantidade e unitário positivos, desconto não maior que o bru
 | `GET /nfes/{nfe}/danfe` | PDF derivado do XML salvo, `application/pdf` |
 | `POST /empresas/{empresa}/nfe/consulta` | `{"chave":"44_DIGITOS","ambiente":"homologacao"}`; consulta remota sem criar nota local |
 
-Estados: `rascunho`, `transmitindo`, `aguardando_retorno`, `autorizada`, `rejeitada`, `denegada`, `cancelada`. Após timeout, consulte/recupere a nota existente; não crie outro documento para substituir uma autorização ainda desconhecida. XML assinado e chave são salvos antes do envio; repetição confirmada conserva o documento e a numeração.
+Estados: `rascunho`, `convertida`, `transmitindo`, `aguardando_retorno`, `autorizada`, `rejeitada`, `denegada`, `cancelada`. Após timeout, consulte/recupere a nota existente; não crie outro documento para substituir uma autorização ainda desconhecida. XML assinado e chave são salvos antes do envio; repetição confirmada conserva o documento e a numeração.
 
 O cancelamento normal aplica a regra de 24 horas do motor e valida a autorização; o fisco decide a aceitação. Carta de correção não altera valores, impostos, partes ou data. As respostas incluem o código e o motivo reais do serviço. O motor extraído aceita CSOSN 102, 103, 300 e 400 e CST 00. Bloqueia os demais códigos e os cenários de ST, IPI e DIFAL não calculados; não implementa todos os cenários tributários de NF-e, NFC-e, CT-e ou MDF-e.
 
@@ -228,9 +228,56 @@ O próximo número passa a 4501. A sequência não retrocede sobre números usad
 
 Retorna o registro com status, protocolo e retorno fiscal. Números vinculados a notas existentes não podem ser inutilizados por esse endpoint.
 
+## NFC-e modelo 65
+
+Use `POST /nfces` ou `POST /nfes` com `"modelo":65`. A venda deve ser presencial, interna, à vista, a consumidor final não contribuinte, sem frete e sem referência a outra nota. O campo `cliente_id` é opcional para venda sem identificação quando permitida. A empresa usa o certificado, o CRT e o ambiente da configuração de NF-e. A série pode ser definida em `serie_nfce` ou herdada da configuração.
+
+```json
+{"empresa_id":1,"serie_nfce":1,"natureza_operacao_id":1,"itens":[{"produto_id":1,"quantidade":1,"valor_unitario":50}],"forma_pagamento":"01"}
+```
+
+Para cartões, envie `integracao` com `tpIntegra` igual a 1 (integrado) ou 2 (não integrado). Para PIX, o grupo é opcional. Exemplo de pagamento integrado com dados fictícios
+
+```json
+{"forma_pagamento":"03","integracao":{"tpIntegra":1,"CNPJ":"12345678000195","tBand":"01","cAut":"ABC123"}}
+```
+
+Use o ID retornado em `POST /nfes/{nfe}/transmitir`, `GET /nfes/{nfe}/xml` e `GET /nfes/{nfe}/danfe`. A impressão usa o DANFCE e o QR Code v3. A edição preserva o modelo. A janela local de cancelamento da NFC-e é de 30 minutos e a carta de correção é bloqueada. O fluxo contempla emissão normal online.
+
+A numeração é independente por modelo, série, empresa e ambiente. Informe `modelo=65` na consulta de numeração, atualização e inutilização. O padrão desses endpoints é 55. A listagem `GET /nfes?modelo=65` filtra as NFC-e. Nos lotes, use `tipo` igual a `nfe` para os dois modelos.
+
+### Converter uma venda de NFC-e para NF-e
+
+Use `POST /nfces/{nfce}/converter-em-nfe` com o ID da NFC-e e o cabeçalho `Idempotency-Key`. A resposta `201` traz o rascunho da NF-e modelo 55 em `data`, com o vínculo interno `nfce_origem_id`. Transmita a nova nota por `POST /nfes/{id}/transmitir` após a conferência. A NF-e utiliza a série configurada para o modelo 55, a tributação recalculada e os produtos, quantidades, preços, descontos e pagamento da venda. A API verifica o total e o ambiente.
+
+Para um rascunho de NFC-e sem tentativa de emissão ou uma NFC-e com cancelamento confirmado pela SEFAZ, envie `{"cliente_id":42}`. Se o cliente já estiver identificado, mantenha o mesmo ID ou envie `{}`. O rascunho original passa para `convertida` e fica indisponível para edição e transmissão. Uma NFC-e cancelada mantém o histórico fiscal.
+
+Para uma NFC-e autorizada, use os dados abaixo somente se o cliente solicitar a troca antes da circulação da mercadoria e o cancelamento for permitido. O pedido pode **cancelar a NFC-e na SEFAZ**. A aplicação verifica o limite de 30 minutos e valida os dados da nova venda antes de solicitar o cancelamento.
+
+```json
+{
+  "cliente_id": 42,
+  "cancelar_nfce": true,
+  "sem_circulacao": true,
+  "justificativa": "Cliente solicitou a NF-e antes da retirada da mercadoria."
+}
+```
+
+A API aguarda a confirmação do cancelamento para criar o rascunho. Se o retorno ficar pendente, consulte `POST /nfes/{id}/reconciliar` com o ID original. Após confirmar o estado `cancelada`, solicite a conversão com outra chave de idempotência e sem repetir o cancelamento. A mesma origem só pode gerar uma NF-e. Uma falha local posterior à confirmação da SEFAZ não desfaz o cancelamento.
+
+A chave da NFC-e fica fora do grupo `NFref` da nova venda. Consulte a [orientação da Receita Estadual sobre o Ajuste SINIEF 29/2026](https://atendimento.receita.rs.gov.br/como-deve-ser-escriturada-a-nf-e-que-acoberta-concomitantemente-operacoes-com-nfc-e).
+
 ## NFS-e Nacional
 
-`POST /nfses` prepara e assina uma DPS, reservando sua numeração própria. Retorna `201` sem transmitir:
+| Preparação | Leiaute |
+| --- | --- |
+| `POST /nfses/1.01` | 1.01, NT 004 e NT 007 |
+| `POST /nfses/1.02` | 1.02, NT 009 |
+| `POST /nfses` | Compatibilidade com os clientes existentes. Produção usa 1.01 e homologação usa 1.02. |
+
+Cada rota prepara, assina e valida a DPS contra o XSD correspondente. A resposta `201` inclui `data.id` e `data.versao_schema`. A transmissão é separada. As versões compartilham a sequência de DPS. A versão da nota é preservada na edição, transmissão, consulta, substituição e cancelamento. Em produção, a versão 1.01 usa a SEFIN em `/SefinNacional` e a 1.02 em `/v2`. A produção restrita usa o endereço único publicado para testes. A disponibilidade de cada versão na SEFIN depende do ambiente.
+
+Exemplo de preparação de DPS
 
 ```json
 {
@@ -243,13 +290,32 @@ Retorna o registro com status, protocolo e retorno fiscal. Números vinculados a
 
 Tomador admite `email`, `telefone`, `complemento`. Endereço não é substituído por um município ou CEP de demonstração. `numero` aceita número ou `S/N`/`SN`. Série de DPS de 1 a 49999. A numeração da DPS é automática por empresa, ambiente e série.
 
-O grupo opcional de IBS/CBS recebe classificação, situação e indicador da operação:
+O preenchimento de IBS/CBS depende do enquadramento fiscal da operação. A API aceita a omissão do grupo para serviços comuns. Confira a obrigatoriedade aplicável ao emitente e à competência antes da transmissão.
 
 ```json
 {"ibs_cbs":{"classificacao_tributaria":"CODIGO_DE_6_DIGITOS","situacao_tributaria":"CST_DE_3_DIGITOS","indicador_operacao":"CODIGO_DE_6_DIGITOS"}}
 ```
 
-Substitua os marcadores pelos códigos das tabelas fiscais do endpoint abaixo. O motor declara os códigos e o serviço nacional calcula os valores. O grupo precisa corresponder ao enquadramento fiscal da operação. Homologação usa o adaptador `nt009_20261124`, com `indDest` na raiz; produção mantém `v1.01`. A atualização desses adaptadores é feita no código/configuração da versão do produto.
+Consulte `GET /tabelas-fiscais/indicadores-operacao` e `GET /tabelas-fiscais/classificacoes` para escolher os códigos. O CST deve corresponder à classificação. Em 1.01 envie o indicador de operação sempre que declarar IBS/CBS. Em 1.02 envie o indicador somente quando o CST exigir tributação. A API posiciona CST, classificação, finalidade e destinatário conforme a versão. Para destinatário diferente, envie `destinatario` com os mesmos campos do tomador. Em 1.01 essa identificação exige IBS/CBS.
+
+Na versão 1.02, empresas não optantes precisam enviar os tributos aproximados em valores ou percentuais. Exemplo de estrutura com valores ilustrativos
+
+```json
+{"tributos_aproximados":{"pTotTrib":{"pTotTribFed":"9.25","pTotTribEst":"0.00","pTotTribMun":"2.00"}}}
+```
+
+A emissão pelo prestador usa os campos abaixo. Os grupos aninhados seguem os nomes e formatos das tags dos [esquemas nacionais](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/). Envie códigos com zeros à esquerda como strings e use listas nos grupos repetíveis.
+
+| Campo JSON | Grupo ou tag da DPS |
+| --- | --- |
+| `servico.tributacao_issqn`, `servico.pais_resultado` | `tribISSQN` (1, 3 ou 4) e `cPaisResult` |
+| `servico.comercio_exterior`, `servico.evento`, `servico.obra`, `servico.informacoes_complementares` | `comExt`, `atvEvento`, `obra`, `infoCompl` |
+| `descontos`, `tributos_federais`, `tributos_aproximados` | `vDescCondIncond`, `tribFed`, `totTrib` |
+| `ajuste_base_calculo` | `vAjusteBC` em 1.02, inclusive ajustes por documentos |
+| `ibs_cbs.consumo_pessoal`, `ibs_cbs.tributacao` | `indFinal` e campos adicionais de `gIBSCBS` |
+| `ibs_cbs.imovel`, `ibs_cbs.bens_moveis`, `ibs_cbs.condominios` | `imovel`, `bensMoveis`, `condominios` |
+
+Em 1.02 os subitens 99.02 a 99.05 geram DANFSe Especial v1.0. Exigem IBS/CBS e não admitem retenção de ISSQN. Para 99.03, informe a locação em `imovel.gLocacao` e a participação no valor da operação. Em 99.04.01, envie uma lista como `"bens_moveis":[{"cNCMBemMovel":"84713012","xNCMBemMovel":"Computador","qtdNCMBemMovel":1}]`. Em 99.05, informe o imóvel e as cobranças em `condominios.gCobranca`. As demais notas usam DANFSe padrão v2.1. O gerador usa as fontes disponíveis em `storage/app/private/nfse/fonts` (`arial.json`, `arialbd.json`, `micross.json` e arquivos de fonte associados). Sem elas o FPDF usa a fonte interna equivalente.
 
 | Método e caminho | Entrada e resultado |
 | --- | --- |
@@ -266,6 +332,23 @@ Substitua os marcadores pelos códigos das tabelas fiscais do endpoint abaixo. O
 Para substituir, acrescente `"substituicao":{"codigo_motivo":"99","motivo":"Descrição do motivo com quinze caracteres ou mais"}`. Códigos de substituição: `01`, `02`, `03`, `04`, `05`, `99`. A original deve estar autorizada e ter a mesma empresa e ambiente. O endpoint apenas prepara a substituta: transmita seu ID. A original só é marcada substituída após confirmação de autorização da nova nota. Repreparar uma substituta exige novamente o grupo `substituicao`.
 
 Estados: `pendente`, `processando`, `autorizada`, `rejeitada`, `cancelada`, `substituida`. Erros HTTP 400/422 da transmissão são interpretados e preservados como rejeição fiscal. Outras falhas não autorizam reemissão automática. A aplicação não oferece provedores municipais fora do padrão Nacional nem adaptações adicionais não existentes no motor extraído.
+
+## WhatsApp via WuzAPI
+
+O [guia do WhatsApp no README](../README.md#whatsapp) inclui configuração, pareamento, exemplos de envio com curl e diagnóstico de falhas.
+
+Cada instalação usa uma sessão de usuário do WuzAPI. Configure `WUZAPI_URL` com a base da instância e `WUZAPI_TOKEN` com o token de usuário. Use HTTPS para instâncias remotas. `WUZAPI_TIMEOUT` tem padrão de 30 segundos. O envio é manual e independente da autorização fiscal. Cada POST exige `Idempotency-Key` e todas as rotas exigem autenticação.
+
+| Método e caminho | Uso |
+| --- | --- |
+| `POST /whatsapp/conectar` | Corpo `{}`. Inicia a conexão. |
+| `GET /whatsapp/qr` | Obtém `data.qr_code` para pareamento. Mantenha o QR Code privado. |
+| `GET /whatsapp/status` | Retorna `data.conectado` e `data.autenticado`. |
+| `POST /whatsapp/mensagens` | `{"telefone":"5511999999999","mensagem":"Pedido pronto"}` |
+| `POST /nfes/{nfe}/whatsapp` | Envia NF-e ou NFC-e autorizada. |
+| `POST /nfses/{nfse}/whatsapp` | Envia NFS-e com XML autorizado. |
+
+Para cada anexo, informe `{"telefone":"5511999999999","formato":"pdf","legenda":"Sua nota"}`. Use `xml` para enviar o XML. O telefone inclui o código do país e contém apenas dígitos. Confirme o destinatário antes de enviar dados fiscais. A confirmação do WuzAPI retorna `data.id`. Se houver timeout ou resposta inconclusiva, confira a conversa antes de iniciar outra operação.
 
 ## NSU, documentos recebidos e eventos
 
@@ -366,7 +449,8 @@ Esse comando apenas grava o JSON de resposta para futuras repetições da mesma 
 | Intervalo NF-e | `NFE_NSU_INTERVALO_MINUTOS=60`, mínimo 60 |
 | Páginas NF-e | `NFE_NSU_MAX_PAGINAS=10`, de 1 a 10 |
 | Pausa NF-e | `NFE_NSU_PAUSA_MS=1000`, mínimo 1000 ms |
-| Timeout SEFAZ | 60 segundos no gateway NF-e |
+| WhatsApp | `WUZAPI_URL`, `WUZAPI_TOKEN` e `WUZAPI_TIMEOUT=30` (1 a 60 segundos) |
+| Timeout SEFAZ | 40 segundos no gateway SOAP da NF-e e NFC-e |
 | Leiautes e destinos oficiais | `config/nfse_nacional.php`, `config/integracoes.php` e biblioteca NFePHP; não são campos livres da API |
 
 Após editar variáveis de ambiente em produção, execute `php artisan config:cache` e reinicie os workers com `php artisan queue:restart`. O timezone da aplicação segue `config/app.php`; datas/hora JSON usam o offset indicado no valor.

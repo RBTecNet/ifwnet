@@ -49,6 +49,7 @@ class InutilizarNumeracaoAction
         $emUso = Nfe::query()
             ->where('cedente_id', $cedente->id)
             ->where('ambiente', $ambiente->value)
+            ->where('modelo', $cedente->modeloNfe)
             ->where('serie', $serie)
             ->whereBetween('numero', [$numeroInicial, $numeroFinal])
             ->exists();
@@ -62,6 +63,7 @@ class InutilizarNumeracaoAction
         $inutilizacao = NfeInutilizacao::query()->create([
             'cedente_id' => $cedente->id,
             'ambiente' => $ambiente,
+            'modelo' => $cedente->modeloNfe,
             'serie' => $serie,
             'numero_inicial' => $numeroInicial,
             'numero_final' => $numeroFinal,
