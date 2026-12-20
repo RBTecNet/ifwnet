@@ -28,13 +28,14 @@ class FiscalOperation
             $body['certificado_sha256'] = hash_file('sha256', $r->file('certificado')->getRealPath());
         }
         $hash = hash('sha256', json_encode($body, JSON_THROW_ON_ERROR));
+        $resource = FiscalGuard::resolveFromRequest($r);
         // The cache lock also protects transition from installations running older code.
-        $lock = Cache::lock('fiscal-installation-'.$r->user()->id, config('fiscal.lock_seconds'));
+        $lock = Cache::lock('fiscal-guard-'.$resource, config('fiscal.lock_seconds'));
         abort_unless($lock->get(), 409, 'Outra operação fiscal está em andamento.');
         $owner = null;
         $retainGuard = true;
         try {
-            $owner = app(FiscalGuard::class)->acquire();
+            $owner = app(FiscalGuard::class)->acquire($resource);
             abort_unless($owner, 409, 'Operação fiscal em andamento ou pendente de conferência.');
             $op = DB::table('api_operations')->where(['project_id' => $projectId, 'scope' => $scope, 'key' => $key])->first();
             if ($op) {
@@ -72,7 +73,7 @@ class FiscalOperation
             return $response;
         } finally {
             if ($owner && ! $retainGuard) {
-                app(FiscalGuard::class)->release($owner);
+                app(FiscalGuard::class)->release($owner, $resource);
             }
             $lock->release();
         }

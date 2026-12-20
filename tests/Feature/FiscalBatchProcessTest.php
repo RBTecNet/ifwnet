@@ -167,7 +167,7 @@ class FiscalBatchProcessTest extends TestCase
             $project = Project::create(['name' => 'Projeto teste', 'slug' => 'projeto-teste']);
             $project->users()->attach($user, ['role' => 'operator']);
             $batch = FiscalBatch::create(['project_id' => $project->id, 'user_id' => $user->id, 'tipo' => 'nfe', 'acao' => 'transmitir', 'itens' => [999999]]);
-            $lock = Cache::lock('fiscal-installation-'.$user->id, 600);
+            $lock = Cache::lock('fiscal-guard-installation', 600);
             $this->assertTrue($lock->get());
             Queue::push(new ProcessFiscalBatch($batch->id));
 

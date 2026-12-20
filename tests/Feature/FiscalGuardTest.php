@@ -127,4 +127,48 @@ class FiscalGuardTest extends TestCase
             $this->travelBack();
         }
     }
+
+    public function test_travas_particionadas_por_cedente_sao_independentes(): void
+    {
+        $guard = app(FiscalGuard::class);
+        $r1 = FiscalGuard::forCedente(1);
+        $r2 = FiscalGuard::forCedente(2);
+
+        $owner1 = $guard->acquire($r1);
+        $this->assertNotNull($owner1);
+        $this->assertNull($guard->acquire($r1));
+
+        $owner2 = $guard->acquire($r2);
+        $this->assertNotNull($owner2);
+        $this->assertFalse($guard->release($owner1, $r2));
+        $this->assertTrue($guard->release($owner2, $r2));
+        $this->assertNull($guard->acquire($r1));
+        $this->assertTrue($guard->release($owner1, $r1));
+    }
+
+    public function test_recuperacao_escopada_por_cedente_registra_resource(): void
+    {
+        $guard = app(FiscalGuard::class);
+        $r1 = FiscalGuard::forCedente(10);
+        $r2 = FiscalGuard::forCedente(20);
+        $owner1 = $guard->acquire($r1);
+        $owner2 = $guard->acquire($r2);
+        $hash1 = hash('sha256', $owner1);
+        $hash2 = hash('sha256', $owner2);
+
+        $this->artisan('fiscal:inspecionar-trava', ['--resource' => $r1])
+            ->expectsOutputToContain('Recurso: '.$r1)
+            ->expectsOutputToContain($hash1)
+            ->doesntExpectOutputToContain($hash2)
+            ->assertSuccessful();
+
+        $this->artisan('fiscal:liberar-trava', [
+            'hash' => $hash1, '--resource' => $r1, '--operador' => 'Operador de teste',
+            '--motivo' => 'Reconciliacao fiscal conferida', '--referencia' => 'protocolo-c10',
+            '--executor-parado' => true, '--fisco-conferido' => true,
+        ])->assertSuccessful();
+
+        $this->assertDatabaseHas('fiscal_guard_recoveries', ['resource' => $r1, 'owner_hash' => $hash1]);
+        $this->assertDatabaseHas('fiscal_guards', ['resource' => $r2]);
+    }
 }

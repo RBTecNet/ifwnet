@@ -38,7 +38,8 @@ class ProcessFiscalBatch implements ShouldQueue
         if ($b->status !== 'pendente') {
             return;
         }
-        $lock = Cache::lock('fiscal-installation-'.$b->user_id, config('fiscal.lock_seconds'));
+        $resource = $this->resolveBatchResource($b);
+        $lock = Cache::lock('fiscal-guard-'.$resource, config('fiscal.lock_seconds'));
         if (! $lock->get()) {
             $this->release(15);
 
@@ -47,7 +48,7 @@ class ProcessFiscalBatch implements ShouldQueue
         $owner = null;
         $retainGuard = true;
         try {
-            $owner = app(FiscalGuard::class)->acquire();
+            $owner = app(FiscalGuard::class)->acquire($resource);
             if (! $owner) {
                 $this->release(15);
 
@@ -68,9 +69,7 @@ class ProcessFiscalBatch implements ShouldQueue
             foreach ($b->itens as $id) {
                 try {
                     throw_unless($b->project_id && DB::table('projects')->where('id', $b->project_id)->where('ativo', true)->exists(), ModelNotFoundException::class);
-                    $n = match ($b->tipo) {
-                        'nfe' => Nfe::findOrFail($id),'nfse' => Nfse::findOrFail($id),'nfe_recebida' => NfeRecebida::findOrFail($id),'nfse_recebida' => NfseRecebida::findOrFail($id)
-                    };
+                    $n = $this->findDocument($b->tipo, $id);
                     if (in_array($b->tipo, ['nfe', 'nfse'], true)) {
                         throw_unless((int) $n->project_id === (int) $b->project_id, ModelNotFoundException::class);
                     }
@@ -108,10 +107,39 @@ class ProcessFiscalBatch implements ShouldQueue
             $retainGuard = false;
         } finally {
             if ($owner && ! $retainGuard) {
-                app(FiscalGuard::class)->release($owner);
+                app(FiscalGuard::class)->release($owner, $resource);
             }
             $lock->release();
         }
+    }
+
+    private function resolveBatchResource(FiscalBatch $b): string
+    {
+        if (empty($b->itens)) {
+            return FiscalGuard::FALLBACK;
+        }
+
+        $cedenteIds = match ($b->tipo) {
+            'nfe' => Nfe::query()->whereIn('id', $b->itens)->distinct()->pluck('cedente_id'),
+            'nfse' => Nfse::query()->whereIn('id', $b->itens)->distinct()->pluck('cedente_id'),
+            'nfe_recebida' => NfeRecebida::query()->whereIn('id', $b->itens)->distinct()->pluck('cedente_id'),
+            'nfse_recebida' => NfseRecebida::query()->whereIn('id', $b->itens)->distinct()->pluck('cedente_id'),
+            default => collect(),
+        };
+
+        return $cedenteIds->count() === 1
+            ? FiscalGuard::forCedente((int) $cedenteIds->first())
+            : FiscalGuard::FALLBACK;
+    }
+
+    private function findDocument(string $tipo, int $id): Nfe|Nfse|NfeRecebida|NfseRecebida
+    {
+        return match ($tipo) {
+            'nfe' => Nfe::findOrFail($id),
+            'nfse' => Nfse::findOrFail($id),
+            'nfe_recebida' => NfeRecebida::findOrFail($id),
+            'nfse_recebida' => NfseRecebida::findOrFail($id),
+        };
     }
 
     public function failed(?\Throwable $e): void
