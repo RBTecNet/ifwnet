@@ -12,6 +12,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\NotaFiscal\Contracts\NfeGatewayContract;
 use App\NotaFiscal\DTO\RespostaSefaz;
+use App\NotaNacional\Actions\ConsultarNotaAction;
 use App\NotaNacional\Actions\EnviarDpsAction;
 use App\NotaNacional\Exceptions\NfseRejeitadaException;
 use App\Services\Fiscal\FiscalGuard;
@@ -272,5 +273,78 @@ class FiscalGuardTest extends TestCase
         $this->assertSame('NfseRejeitadaException', $fresh->resultados[0]['referencia']);
         $this->assertSame('autorizada', $fresh->resultados[1]['status']);
         $this->assertDatabaseMissing('fiscal_guards', ['resource' => FiscalGuard::forCedente($c->id)]);
+    }
+
+    public function test_reconciliar_nfe_inconclusiva_nao_rejeita_nem_libera_trava(): void
+    {
+        $project = Project::create(['name' => 'Projeto inc', 'slug' => 'projeto-inc']);
+        $c = Cedente::create(['razao_social' => 'Empresa Inc', 'cnpj' => '12345678000195']);
+        NfeConfiguracao::create(['cedente_id' => $c->id, 'ambiente_nfe' => 'homologacao', 'serie_padrao' => 1]);
+        $project->cedentes()->attach($c);
+
+        $nfe = Nfe::create([
+            'project_id' => $project->id, 'cedente_id' => $c->id, 'modelo' => 55,
+            'natureza_operacao_id' => DB::table('nfe_naturezas_operacao')->value('id'),
+            'status' => 'transmitindo', 'ambiente' => 'homologacao', 'serie' => 1, 'numero' => 1,
+            'chave_acesso' => str_repeat('2', 44), 'codigo_numerico' => '12345678',
+            'crt' => 1, 'indicador_ie_destinatario' => 9, 'destino_operacao' => 1, 'cfop' => '5102',
+        ]);
+        $resource = FiscalGuard::forCedente($c->id);
+        $owner = app(FiscalGuard::class)->acquire($resource);
+        $hash = hash('sha256', $owner);
+
+        $gateway = \Mockery::mock(NfeGatewayContract::class);
+        $gateway->shouldReceive('consultarChave')->once()->andReturn(new RespostaSefaz(codigo: '', motivo: 'Sem cStat'));
+        $gateway->shouldReceive('consultarChave')->once()->andReturn(new RespostaSefaz(codigo: '999', motivo: 'Erro nao catalogado'));
+        $this->app->instance(NfeGatewayContract::class, $gateway);
+
+        foreach ([1, 2] as $ignored) {
+            $this->artisan('fiscal:reconciliar-documento', [
+                'tipo' => 'nfe', 'id' => $nfe->id, '--hash' => $hash,
+                '--operador' => 'Operador', '--motivo' => 'Tentativa com resposta inconclusiva',
+                '--referencia' => 'ticket-inc', '--executor-parado' => true,
+                '--fisco-conferido' => true, '--liberar-trava' => true,
+            ])->assertFailed();
+        }
+
+        $this->assertSame('transmitindo', $nfe->fresh()->status->value);
+        $this->assertDatabaseHas('fiscal_guards', ['resource' => $resource]);
+        $this->assertDatabaseCount('fiscal_guard_recoveries', 0);
+    }
+
+    public function test_reconciliar_nfse_substituta_autorizada_marca_original_como_substituida(): void
+    {
+        $project = Project::create(['name' => 'Projeto sub', 'slug' => 'projeto-sub']);
+        $c = Cedente::create(['razao_social' => 'Empresa Sub']);
+        $project->cedentes()->attach($c);
+
+        $original = Nfse::create([
+            'project_id' => $project->id, 'cedente_id' => $c->id, 'status' => 'autorizada',
+            'ambiente' => 'homologacao', 'numero_dps' => 1, 'serie_dps' => 1,
+            'chave_acesso' => str_repeat('3', 50),
+        ]);
+        $substituta = Nfse::create([
+            'project_id' => $project->id, 'cedente_id' => $c->id, 'status' => 'processando',
+            'ambiente' => 'homologacao', 'numero_dps' => 2, 'serie_dps' => 1,
+            'substitui_nfse_id' => $original->id, 'chave_acesso' => str_repeat('4', 50),
+        ]);
+
+        $consultar = \Mockery::mock(ConsultarNotaAction::class);
+        $consultar->shouldReceive('execute')->once()->with($substituta->chave_acesso)->andReturnUsing(function () use ($substituta) {
+            $substituta->update(['status' => 'autorizada']);
+
+            return $substituta->fresh();
+        });
+        $this->app->instance(ConsultarNotaAction::class, $consultar);
+
+        $this->artisan('fiscal:reconciliar-documento', [
+            'tipo' => 'nfse', 'id' => $substituta->id,
+            '--operador' => 'Operador', '--motivo' => 'Reconciliacao de NFS-e substituta',
+            '--referencia' => 'ticket-sub', '--executor-parado' => true,
+            '--fisco-conferido' => true,
+        ])->assertSuccessful();
+
+        $this->assertSame('autorizada', $substituta->fresh()->status);
+        $this->assertSame(Nfse::STATUS_SUBSTITUIDA, $original->fresh()->status);
     }
 }

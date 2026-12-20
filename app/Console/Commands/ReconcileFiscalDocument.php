@@ -148,8 +148,9 @@ class ReconcileFiscalDocument extends Command
             return true;
         }
 
-        // 217 = NF-e não consta na base da SEFAZ; outros códigos definitivos fora de indisponibilidade/processamento.
-        if (! $res->servicoIndisponivel() && ! $res->aguardandoProcessamento()) {
+        // Somente 217 confirma explicitamente ausência da NF-e na base da SEFAZ.
+        // Qualquer outro código (vazio, desconhecido, 103, 105, 108, 109...) é inconclusivo: mantém pendente e retém a trava.
+        if (trim($res->codigo) === '217') {
             $nfe->update([
                 'status' => NfeStatus::Rejeitada,
                 'codigo_retorno' => $res->codigo,
@@ -197,6 +198,10 @@ class ReconcileFiscalDocument extends Command
         $updated = app(ConsultarNotaAction::class)->execute($nfse->chave_acesso);
         if ($updated->status === 'processando') {
             return false;
+        }
+
+        if ($updated->isAutorizada() && $updated->substitui_nfse_id) {
+            $updated->nfseSubstituida()->update(['status' => Nfse::STATUS_SUBSTITUIDA]);
         }
 
         return DB::table('nfses')->where('id', $updated->id)->where('status', '!=', 'processando')->exists();
