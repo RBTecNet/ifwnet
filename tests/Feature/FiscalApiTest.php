@@ -75,6 +75,7 @@ class FiscalApiTest extends TestCase
 
     private function loginInstallationAdmin(): User
     {
+        $this->app['auth']->forgetGuards();
         $key = 'test-installation-admin';
         $user = User::factory()->create(['email' => 'installation@localhost', 'api_key_hash' => hash('sha256', $key)]);
         $token = $this->postJson('/api/v1/auth/token', ['api_key' => $key])->assertOk()->json('access_token');
@@ -620,6 +621,9 @@ class FiscalApiTest extends TestCase
     {
         $this->getJson('/api/v1/whatsapp/qr')->assertUnauthorized();
         $this->login();
+        $this->getJson('/api/v1/whatsapp/qr')->assertForbidden();
+        $this->postJson('/api/v1/whatsapp/conectar', [], ['Idempotency-Key' => 'wuz-connect-forbidden'])->assertForbidden();
+        $this->loginInstallationAdmin();
         config(['services.wuzapi.url' => 'https://wuz.test', 'services.wuzapi.token' => 'segredo']);
         Http::fake([
             'https://wuz.test/session/connect' => Http::response(['success' => true, 'data' => ['details' => 'Connected!']]),
@@ -635,6 +639,9 @@ class FiscalApiTest extends TestCase
     public function test_wuzapi_filters_session_credentials_and_sends_text_only_once(): void
     {
         $this->login();
+        $this->getJson('/api/v1/whatsapp/status')->assertForbidden();
+        $this->postJson('/api/v1/whatsapp/mensagens', ['telefone' => '5511999999999', 'mensagem' => 'Bloqueado'], ['Idempotency-Key' => 'whatsapp-msg-forbidden'])->assertForbidden();
+        $this->loginInstallationAdmin();
         config(['services.wuzapi.url' => 'https://wuz.test', 'services.wuzapi.token' => 'segredo']);
         Http::fake([
             'https://wuz.test/session/status' => Http::response(['success' => true, 'data' => ['connected' => true, 'loggedIn' => true, 'token' => 'segredo']]),

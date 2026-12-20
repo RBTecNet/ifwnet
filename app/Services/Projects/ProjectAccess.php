@@ -114,6 +114,15 @@ class ProjectAccess
         $selected = $request->header('X-Project-ID');
         $abilities = $request->user()->currentAccessToken()->abilities ?? [];
 
+        if ($this->isGlobalWhatsAppRoute($request)) {
+            abort_unless(in_array('catalogs:manage', $abilities, true), 403, 'Somente a administração fiscal pode gerenciar a sessão global do WhatsApp.');
+            $request->attributes->set('manage_global_catalogs', true);
+            $request->attributes->set('project_read_ids', $readIds);
+            $request->attributes->set('project_write_ids', $writeIds);
+
+            return;
+        }
+
         if ($request->isMethodSafe() && $this->isGlobalCatalogRoute($request)
             || ! $request->isMethodSafe() && $this->isGlobalCatalogRoute($request) && in_array('catalogs:manage', $abilities, true)) {
             if (! $request->isMethodSafe()) {
@@ -157,5 +166,10 @@ class ProjectAccess
     private function isGlobalCatalogRoute(Request $request): bool
     {
         return $request->is('api/v1/catalogos/municipios', 'api/v1/catalogos/municipios/*', 'api/v1/catalogos/aliquotas-icms', 'api/v1/catalogos/aliquotas-icms/*');
+    }
+
+    private function isGlobalWhatsAppRoute(Request $request): bool
+    {
+        return $request->is('api/v1/whatsapp/status', 'api/v1/whatsapp/qr', 'api/v1/whatsapp/conectar', 'api/v1/whatsapp/mensagens');
     }
 }
