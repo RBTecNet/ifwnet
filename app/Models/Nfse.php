@@ -27,6 +27,7 @@ class Nfse extends Model
     public const STATUS_SUBSTITUIDA = 'substituida';
 
     protected $fillable = [
+        'project_id',
         'cedente_id',
         'cobranca_id',
         'parcela_id',

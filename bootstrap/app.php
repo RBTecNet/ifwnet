@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\FiscalOperation;
+use App\Http\Middleware\ProjectAccess;
 use App\NotaFiscal\Exceptions\NfeNaoPodeSerEmitidaException;
 use App\NotaNacional\Exceptions\NfseHttpException;
 use Illuminate\Database\QueryException;
@@ -12,7 +13,7 @@ use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up')
     ->withMiddleware(function (Middleware $m): void {
-        $m->alias(['fiscal.operation' => FiscalOperation::class]);
+        $m->alias(['fiscal.operation' => FiscalOperation::class, 'project.access' => ProjectAccess::class]);
     })
     ->withExceptions(function (Exceptions $e): void {
         $e->shouldRenderJsonWhen(fn (Request $r, Throwable $t) => true);

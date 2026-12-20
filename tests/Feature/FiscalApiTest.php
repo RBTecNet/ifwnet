@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Fiscal\AmbienteNfe;
+use App\Http\Controllers\CatalogController;
 use App\Jobs\GerarDanfsePdfJob;
 use App\Jobs\ProcessFiscalBatch;
 use App\Models\Cedente;
@@ -15,6 +16,7 @@ use App\Models\NfeNaturezaOperacao;
 use App\Models\Nfse;
 use App\Models\NfseRecebida;
 use App\Models\Produto;
+use App\Models\Project;
 use App\Models\User;
 use App\NotaFiscal\Actions\PrepararNfeAction;
 use App\NotaFiscal\Contracts\NfeGatewayContract;
@@ -40,6 +42,10 @@ class FiscalApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private ?Project $project = null;
+
+    private ?int $naturezaId = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,16 +56,39 @@ class FiscalApiTest extends TestCase
 
     private function login(): User
     {
-        $u = User::factory()->create();
-        Sanctum::actingAs($u);
+        $key = 'test-user-key';
+        $u = User::factory()->create(['api_key_hash' => hash('sha256', $key)]);
+        $this->project = Project::create(['name' => 'Projeto de teste', 'slug' => 'projeto-teste']);
+        $this->project->users()->attach($u, ['role' => 'operator']);
+        $template = NfeNaturezaOperacao::whereNull('project_id')->first();
+        if ($template) {
+            $copy = $template->replicate(['project_id']);
+            $copy->project_id = $this->project->id;
+            $copy->save();
+            $this->naturezaId = $copy->id;
+        }
+        $token = $this->postJson('/api/v1/auth/token', ['api_key' => $key])->assertOk()->json('access_token');
+        $this->withToken($token);
 
         return $u;
+    }
+
+    private function loginInstallationAdmin(): User
+    {
+        $this->app['auth']->forgetGuards();
+        $key = 'test-installation-admin';
+        $user = User::factory()->create(['email' => 'installation@localhost', 'api_key_hash' => hash('sha256', $key)]);
+        $token = $this->postJson('/api/v1/auth/token', ['api_key' => $key])->assertOk()->json('access_token');
+        $this->withToken($token);
+
+        return $user;
     }
 
     private function company(): Cedente
     {
         Municipio::create(['codigo_ibge' => '3550308', 'nome' => 'São Paulo', 'uf' => 'SP']);
         $c = Cedente::create(['razao_social' => 'Empresa Teste', 'cnpj' => '12345678000195', 'ie' => '110042490114', 'im' => '1234', 'endereco' => 'Rua Teste', 'endereco_numero' => '10', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'regime_tributario' => 1, 'nfe_nsu_habilitado' => true, 'nsu_habilitado' => true]);
+        $this->project?->cedentes()->attach($c);
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         $csr = openssl_csr_new(['commonName' => 'TESTE'], $key);
         $cert = openssl_csr_sign($csr, null, $key, 30);
@@ -80,6 +109,8 @@ class FiscalApiTest extends TestCase
     {
         $u = User::factory()->create();
         $u->forceFill(['api_key_hash' => hash('sha256', 'test-key')])->save();
+        $project = Project::create(['name' => 'Projeto Autenticação', 'slug' => 'projeto-auth']);
+        $project->users()->attach($u, ['role' => 'reader']);
         $this->getJson('/api/v1/nfes')->assertUnauthorized();
         $this->postJson('/api/v1/auth/token', ['api_key' => 'wrong'])->assertUnauthorized();
         $t = $this->postJson('/api/v1/auth/token', ['api_key' => 'test-key'])->assertOk()->json('access_token');
@@ -90,20 +121,28 @@ class FiscalApiTest extends TestCase
 
     public function test_installation_is_idempotent_and_rotation_revokes_tokens(): void
     {
-        $this->artisan('fiscal:install')->assertSuccessful();
-        $u = User::first();
-        $hash = $u->api_key_hash;
-        $u->createToken('test');
-        $this->artisan('fiscal:install')->assertSuccessful();
-        $this->assertSame($hash, $u->fresh()->api_key_hash);
-        $this->artisan('fiscal:install', ['--rotate-key' => true])->assertSuccessful();
-        $this->assertNotSame($hash, $u->fresh()->api_key_hash);
-        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $environmentPath = app()->environmentPath();
+        Storage::disk('local')->put('.env', '');
+        app()->useEnvironmentPath(Storage::disk('local')->path(''));
+
+        try {
+            $this->artisan('fiscal:install')->assertSuccessful();
+            $u = User::first();
+            $hash = $u->api_key_hash;
+            $u->createToken('test');
+            $this->artisan('fiscal:install')->assertSuccessful();
+            $this->assertSame($hash, $u->fresh()->api_key_hash);
+            $this->artisan('fiscal:install', ['--rotate-key' => true])->assertSuccessful();
+            $this->assertNotSame($hash, $u->fresh()->api_key_hash);
+            $this->assertDatabaseCount('personal_access_tokens', 0);
+        } finally {
+            app()->useEnvironmentPath($environmentPath);
+        }
     }
 
     public function test_idempotency_replays_and_rejects_different_payload(): void
     {
-        $this->login();
+        $this->loginInstallationAdmin();
         $d = ['codigo_ibge' => '3550308', 'nome' => 'São Paulo', 'uf' => 'SP'];
         $this->postJson('/api/v1/catalogos/municipios', $d)->assertUnprocessable();
         $headers = ['Idempotency-Key' => 'municipio-001'];
@@ -111,6 +150,34 @@ class FiscalApiTest extends TestCase
         $this->postJson('/api/v1/catalogos/municipios', $d, $headers)->assertCreated()->assertHeader('Idempotency-Replayed', 'true');
         $this->postJson('/api/v1/catalogos/municipios', array_merge($d, ['nome' => 'outro']), $headers)->assertConflict();
         $this->assertDatabaseCount('municipios', 1);
+    }
+
+    public function test_operacao_com_falha_ambigua_nao_e_executada_novamente(): void
+    {
+        $this->loginInstallationAdmin();
+        $this->mock(CatalogController::class)->shouldReceive('save')->once()->andThrow(new \RuntimeException('Falha simulada'));
+        $headers = ['Idempotency-Key' => 'falha-ambigua-001'];
+        $body = ['codigo_ibge' => '3550308', 'nome' => 'São Paulo', 'uf' => 'SP'];
+
+        $this->postJson('/api/v1/catalogos/municipios', $body, $headers)->assertStatus(500);
+        $this->postJson('/api/v1/catalogos/municipios', $body, $headers)->assertConflict();
+        $this->postJson('/api/v1/catalogos/municipios', $body, ['Idempotency-Key' => 'outra-operacao-001'])->assertConflict();
+        $this->getJson('/api/v1/nfes')->assertForbidden();
+        $this->assertDatabaseHas('api_operations', ['key' => 'falha-ambigua-001', 'state' => 'processing']);
+        $this->assertDatabaseCount('fiscal_guards', 1);
+    }
+
+    public function test_excecao_renderizada_como_422_permanece_pendente(): void
+    {
+        $this->loginInstallationAdmin();
+        $this->mock(CatalogController::class)->shouldReceive('save')->once()->andThrow(new \InvalidArgumentException('Falha simulada'));
+        $headers = ['Idempotency-Key' => 'excecao-ambigua-422'];
+        $body = ['codigo_ibge' => '3550308', 'nome' => 'São Paulo', 'uf' => 'SP'];
+
+        $this->postJson('/api/v1/catalogos/municipios', $body, $headers)->assertUnprocessable();
+        $this->assertDatabaseHas('api_operations', ['key' => 'excecao-ambigua-422', 'state' => 'processing']);
+        $this->assertDatabaseCount('fiscal_guards', 1);
+        $this->postJson('/api/v1/catalogos/municipios', $body, $headers)->assertConflict();
     }
 
     /** @return array<string, array{string, string}> */
@@ -387,12 +454,13 @@ class FiscalApiTest extends TestCase
         $this->login();
         $empresa = $this->company();
         $cliente = Cliente::create([
+            'project_id' => $this->project->id,
             'razao_social' => 'Comprador', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste', 'numero' => '12',
             'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308',
         ]);
-        $produto = Produto::create(['nome' => 'Produto de balcão', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+        $produto = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto de balcão', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
         $id = $this->postJson('/api/v1/nfces', [
-            'empresa_id' => $empresa->id, 'natureza_operacao_id' => 1, 'serie_nfce' => 8,
+            'empresa_id' => $empresa->id, 'natureza_operacao_id' => $this->naturezaId, 'serie_nfce' => 8,
             'itens' => [['produto_id' => $produto->id, 'quantidade' => 2, 'valor_unitario' => 15, 'desconto' => 2]],
             'forma_pagamento' => '04', 'integracao' => ['tpIntegra' => 2],
         ], ['Idempotency-Key' => 'prepara-conversao'])->assertCreated()->json('data.id');
@@ -503,10 +571,10 @@ class FiscalApiTest extends TestCase
     {
         $this->login();
         $empresa = $this->company();
-        $produto = Produto::create(['nome' => 'Produto NFC-e', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+        $produto = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto NFC-e', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
         $dados = [
             'empresa_id' => $empresa->id,
-            'natureza_operacao_id' => 1,
+            'natureza_operacao_id' => $this->naturezaId,
             'itens' => [['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 15]],
             'forma_pagamento' => '03',
         ];
@@ -553,6 +621,9 @@ class FiscalApiTest extends TestCase
     {
         $this->getJson('/api/v1/whatsapp/qr')->assertUnauthorized();
         $this->login();
+        $this->getJson('/api/v1/whatsapp/qr')->assertForbidden();
+        $this->postJson('/api/v1/whatsapp/conectar', [], ['Idempotency-Key' => 'wuz-connect-forbidden'])->assertForbidden();
+        $this->loginInstallationAdmin();
         config(['services.wuzapi.url' => 'https://wuz.test', 'services.wuzapi.token' => 'segredo']);
         Http::fake([
             'https://wuz.test/session/connect' => Http::response(['success' => true, 'data' => ['details' => 'Connected!']]),
@@ -568,6 +639,9 @@ class FiscalApiTest extends TestCase
     public function test_wuzapi_filters_session_credentials_and_sends_text_only_once(): void
     {
         $this->login();
+        $this->getJson('/api/v1/whatsapp/status')->assertForbidden();
+        $this->postJson('/api/v1/whatsapp/mensagens', ['telefone' => '5511999999999', 'mensagem' => 'Bloqueado'], ['Idempotency-Key' => 'whatsapp-msg-forbidden'])->assertForbidden();
+        $this->loginInstallationAdmin();
         config(['services.wuzapi.url' => 'https://wuz.test', 'services.wuzapi.token' => 'segredo']);
         Http::fake([
             'https://wuz.test/session/status' => Http::response(['success' => true, 'data' => ['connected' => true, 'loggedIn' => true, 'token' => 'segredo']]),
@@ -610,9 +684,9 @@ class FiscalApiTest extends TestCase
     {
         $this->login();
         $c = $this->company();
-        $cli = Cliente::create(['razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste', 'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
-        $p = Produto::create(['nome' => 'Produto', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
-        $payload = ['empresa_id' => $c->id, 'cliente_id' => $cli->id, 'natureza_operacao_id' => 1, 'itens' => [['produto_id' => $p->id, 'quantidade' => 1, 'valor_unitario' => 100]], 'forma_pagamento' => '17'];
+        $cli = Cliente::create(['project_id' => $this->project->id, 'razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste', 'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
+        $p = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+        $payload = ['empresa_id' => $c->id, 'cliente_id' => $cli->id, 'natureza_operacao_id' => $this->naturezaId, 'itens' => [['produto_id' => $p->id, 'quantidade' => 1, 'valor_unitario' => 100]], 'forma_pagamento' => '17'];
         $id = $this->postJson('/api/v1/nfes', $payload, ['Idempotency-Key' => 'prepare-nfe-001'])->assertCreated()->json('data.id');
         $n = Nfe::findOrFail($id);
         $this->assertNull($n->numero);
@@ -722,9 +796,9 @@ class FiscalApiTest extends TestCase
         $this->login();
         $c = $this->company();
         $c->configuracaoNfe->update(['crt' => 3]);
-        $cli = Cliente::create(['razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste', 'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
-        $p = Produto::create(['nome' => 'Produto', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
-        $this->postJson('/api/v1/nfes', ['empresa_id' => $c->id, 'cliente_id' => $cli->id, 'natureza_operacao_id' => 1, 'itens' => [['produto_id' => $p->id, 'quantidade' => 1, 'valor_unitario' => 100]], 'forma_pagamento' => '17'], ['Idempotency-Key' => 'nfe-missing-icms'])->assertUnprocessable();
+        $cli = Cliente::create(['project_id' => $this->project->id, 'razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste', 'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
+        $p = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+        $this->postJson('/api/v1/nfes', ['empresa_id' => $c->id, 'cliente_id' => $cli->id, 'natureza_operacao_id' => $this->naturezaId, 'itens' => [['produto_id' => $p->id, 'quantidade' => 1, 'valor_unitario' => 100]], 'forma_pagamento' => '17'], ['Idempotency-Key' => 'nfe-missing-icms'])->assertUnprocessable();
         $this->assertDatabaseCount('nfes', 0);
     }
 

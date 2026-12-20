@@ -8,6 +8,7 @@ use App\Models\Nfse;
 use App\NotaFiscal\Services\NfeXmlStorage;
 use App\NotaFiscal\Support\DanfeGenerator;
 use App\NotaNacional\Support\DanfsePdfGenerator;
+use App\Services\Projects\ProjectAccess;
 use App\Services\WuzApiClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,8 +46,11 @@ class WhatsAppController extends Controller
 
     public function nfe(Request $request, Nfe $nfe, DanfeGenerator $danfe, NfeXmlStorage $xmls): JsonResponse
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($request, (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
         $dados = $this->validarDocumento($request);
-        abort_unless($nfe->status === NfeStatus::Autorizada && filled($nfe->chave_acesso), 409, 'A nota precisa estar autorizada.');
+        if ($nfe->status !== NfeStatus::Autorizada || blank($nfe->chave_acesso)) {
+            return response()->json(['message' => 'A nota precisa estar autorizada.'], 409);
+        }
         $arquivo = $dados['formato'] === 'pdf' ? $danfe->gerar($nfe) : $xmls->ler($nfe->xml_path);
 
         return $this->enviar($dados, $nfe->modelo === 65 ? 'nfce' : 'nfe', $nfe->chave_acesso, $arquivo);
@@ -54,8 +58,11 @@ class WhatsAppController extends Controller
 
     public function nfse(Request $request, Nfse $nfse, DanfsePdfGenerator $danfse): JsonResponse
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($request, (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
         $dados = $this->validarDocumento($request);
-        abort_unless($nfse->isAutorizada() && filled($nfse->chave_acesso) && filled($nfse->xml_nfse), 409, 'NFS-e sem XML autorizado.');
+        if (! $nfse->isAutorizada() || blank($nfse->chave_acesso) || blank($nfse->xml_nfse)) {
+            return response()->json(['message' => 'NFS-e sem XML autorizado.'], 409);
+        }
         $arquivo = $dados['formato'] === 'pdf' ? $danfse->generate($nfse) : $nfse->xml_nfse;
 
         return $this->enviar($dados, 'nfse', $nfse->chave_acesso, $arquivo);

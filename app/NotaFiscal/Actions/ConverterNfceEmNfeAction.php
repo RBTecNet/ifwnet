@@ -54,6 +54,7 @@ final class ConverterNfceEmNfeAction
             $nota = $this->montar->execute($this->rascunho($origem, $clienteId, $usuarioId));
             abort_unless($nota->ambiente === $origem->ambiente, 409, 'O ambiente da empresa mudou.');
             $this->conferirTotal($origem, $nota->valor_total);
+            $nota->project_id = $origem->project_id;
             $nota->nfce_origem_id = $origem->id;
             $nota->save();
 

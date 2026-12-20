@@ -19,6 +19,7 @@ use App\NotaNacional\DTO\ValoresData;
 use App\NotaNacional\Support\AmbienteNfse;
 use App\NotaNacional\Support\DanfsePdfGenerator;
 use App\NotaNacional\Support\NfseXmlMetadataExtractor;
+use App\Services\Projects\ProjectAccess;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,11 +29,19 @@ class NfseController
 {
     public function index(Request $r)
     {
-        return Nfse::when($r->filled('empresa_id'), fn ($q) => $q->where('cedente_id', $r->integer('empresa_id')))->orderByDesc('id')->paginate(20);
+        $query = app(ProjectAccess::class)->scopeFiscalRecords(Nfse::query(), $r);
+        if ($r->filled('empresa_id')) {
+            app(ProjectAccess::class)->authorizeCedente($r, $r->integer('empresa_id'));
+            $query->where('cedente_id', $r->integer('empresa_id'));
+        }
+
+        return $query->orderByDesc('id')->paginate(20);
     }
 
     public function show(Nfse $nfse)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfse->project_id, (int) $nfse->cedente_id);
+
         return ['data' => $nfse->load('eventos')];
     }
 
@@ -43,6 +52,7 @@ class NfseController
 
     private function preparar(Request $r, ?string $versao, ?Nfse $original = null, ?Nfse $existing = null): JsonResponse
     {
+        $projectId = app(ProjectAccess::class)->activeId($r);
         $d = $r->validate([
             'empresa_id' => 'required|exists:cedentes,id', 'serie_dps' => 'required|integer|between:1,49999', 'competencia' => 'required|date_format:Y-m-d',
             ...$this->regrasParticipante('tomador'),
@@ -77,15 +87,18 @@ class NfseController
             'ibs_cbs.tributacao' => 'nullable|array|min:1',
             'substituicao.codigo_motivo' => 'required_with:substituicao|in:01,02,03,04,05,99', 'substituicao.motivo' => 'required_with:substituicao|string|min:15|max:255',
         ]);
+        app(ProjectAccess::class)->authorizeCedente($r, (int) $d['empresa_id'], 'write');
         $c = Cedente::with('fiscal')->findOrFail($d['empresa_id']);
         abort_unless($c->fiscal?->possuiCertificadoValido(), 422, 'Configure um certificado A1 válido para a empresa.');
         abort_unless($c->fiscal->codigo_municipio_ibge, 422, 'Configure o município fiscal da empresa.');
         if ($original) {
+            app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $original->project_id, (int) $original->cedente_id, 'write');
             abort_unless($original->cedente_id === $c->id && $original->isAutorizada() && AmbienteNfse::paraNota($original, $c) === AmbienteNfse::paraCedente($c), 422, 'Substituição exige nota autorizada da mesma empresa e ambiente.');
             $r->validate(['substituicao' => 'required|array']);
             abort_if($original->nfseSubstituta()->when($existing, fn ($q) => $q->where('id', '!=', $existing->id))->exists(), 409, 'Já existe uma substituta preparada para essa nota.');
         }
         if ($existing) {
+            app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $existing->project_id, (int) $existing->cedente_id, 'write');
             abort_unless(in_array($existing->status, ['pendente', 'rejeitada']) && $existing->cedente_id === $c->id && $existing->ambiente === AmbienteNfse::paraCedente($c) && (int) $existing->serie_dps === (int) $d['serie_dps'], 422, 'Repreparação exige DPS pendente ou rejeitada da mesma empresa, série e ambiente.');
         }
         $t = $d['tomador'];
@@ -118,7 +131,7 @@ class NfseController
                 'gIBSCBS' => $i['tributacao'] ?? null,
             ],
         );
-        $n = DB::transaction(function () use ($c, $d, $data, $t, $s, $end, $original, $existing, $versao) {
+        $n = DB::transaction(function () use ($c, $d, $data, $t, $s, $end, $original, $existing, $versao, $projectId) {
             $amb = AmbienteNfse::paraCedente($c);
             $filter = ['cedente_id' => $c->id, 'ambiente' => $amb, 'serie' => $d['serie_dps']];
             if (! $existing) {
@@ -136,6 +149,7 @@ class NfseController
             $xml = app(GerarXmlDpsAction::class)->execute($payload);
             $signed = app(AssinarXmlDpsAction::class)->execute($xml, $c);
             $attributes = [
+                'project_id' => $projectId,
                 'cedente_id' => $c->id,
                 'substitui_nfse_id' => $original?->id,
                 'ambiente' => $amb,
@@ -218,16 +232,21 @@ class NfseController
 
     public function update(Nfse $nfse, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
+
         return $this->preparar($r, $nfse->versao_schema ?? '1.01', $nfse->nfseSubstituida, $nfse);
     }
 
     public function transmitir(Nfse $nfse)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
+
         return ['data' => $this->substituida(app(EnviarDpsAction::class)->execute($nfse, $nfse->cedente))];
     }
 
     public function consultar(Nfse $nfse)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
         if (! $nfse->chave_acesso) {
             $id = app(NfseXmlMetadataExtractor::class)->extractDpsId($nfse->xml_assinado);
             abort_unless($id, 422, 'DPS assinada indisponível.');
@@ -242,6 +261,7 @@ class NfseController
 
     public function cancelar(Nfse $nfse, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
         $d = $r->validate(['motivo' => 'required|string|min:15|max:255', 'codigo_motivo' => 'required|in:1,2,9']);
 
         return ['data' => app(CancelarNfseAction::class)->execute($nfse, $r->user(), $d['motivo'], $d['codigo_motivo'], $nfse->cedente)];
@@ -249,11 +269,14 @@ class NfseController
 
     public function substituir(Nfse $nfse, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfse->project_id, (int) $nfse->cedente_id, 'write');
+
         return $this->preparar($r, $nfse->versao_schema ?? '1.01', $nfse);
     }
 
     public function xml(Nfse $nfse, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfse->project_id, (int) $nfse->cedente_id);
         $r->validate(['tipo' => 'sometimes|in:nfse,dps,assinado']);
         $field = match ($r->query('tipo', 'nfse')) {
             'dps' => 'xml_dps','assinado' => 'xml_assinado',default => 'xml_nfse'
@@ -265,6 +288,7 @@ class NfseController
 
     public function danfse(Nfse $nfse)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfse->project_id, (int) $nfse->cedente_id);
         abort_unless(in_array($nfse->status, ['autorizada', 'cancelada', 'substituida']), 409, 'Nota ainda não autorizada.');
 
         return response(app(DanfsePdfGenerator::class)->generate($nfse))->header('Content-Type', 'application/pdf');

@@ -17,6 +17,7 @@ class NfeNaturezaOperacao extends Model
     protected $table = 'nfe_naturezas_operacao';
 
     protected $fillable = [
+        'project_id',
         'nome',
         'descricao',
         'cfop_dentro_estado',

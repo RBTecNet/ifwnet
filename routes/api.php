@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('auth/token', [AuthController::class, 'token'])->middleware('throttle:auth');
-    Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    Route::middleware(['auth:sanctum', 'project.access', 'throttle:api'])->group(function () {
         Route::delete('auth/token', [AuthController::class, 'revoke']);
         Route::get('lotes', [BatchController::class, 'index']);
         Route::get('lotes/{lote}', [BatchController::class, 'show']);

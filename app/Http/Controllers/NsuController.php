@@ -13,29 +13,33 @@ use App\NotaFiscal\Support\DanfeGenerator;
 use App\NotaNacional\Actions\DistribuirDfeNsuAction;
 use App\NotaNacional\Actions\GerarDanfseRecebidaAction;
 use App\Services\Fiscal\HabilitacaoNsuService;
+use App\Services\Projects\ProjectAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class NsuController
 {
-    public function inbox(Cedente $empresa, string $tipo)
+    public function inbox(Cedente $empresa, string $tipo, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id);
         $this->type($tipo);
 
         return DB::table('dfe_inbox')->where('cedente_id', $empresa->id)->where('tipo', $tipo)->select('id', 'cedente_id', 'tipo', 'ambiente', 'nsu', 'created_at')->orderByDesc('nsu')->paginate(20);
     }
 
-    public function envelope(int $id)
+    public function envelope(int $id, Request $r)
     {
         $row = DB::table('dfe_inbox')->find($id);
         abort_unless($row, 404);
+        app(ProjectAccess::class)->authorizeCedente($r, (int) $row->cedente_id);
         $data = decrypt($row->conteudo);
 
         return response($data)->header('Content-Type', $row->tipo === 'nfe' ? 'application/xml' : 'application/json');
     }
 
-    public function status(Cedente $empresa, string $tipo)
+    public function status(Cedente $empresa, string $tipo, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id);
         $this->type($tipo);
         $m = $tipo === 'nfe' ? NfeNsuSincronizacao::class : NsuSincronizacao::class;
 
@@ -47,8 +51,9 @@ class NsuController
         abort_unless(in_array($tipo, ['nfe', 'nfse']), 404);
     }
 
-    public function sincronizar(Cedente $empresa, string $tipo)
+    public function sincronizar(Cedente $empresa, string $tipo, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id, 'write');
         $this->type($tipo);
         abort_unless(app(HabilitacaoNsuService::class)->habilitada($empresa, $tipo), 422, 'Habilite NSU para este tipo no cadastro da empresa.');
         abort_unless($empresa->fiscal?->possuiCertificadoValido(), 422, 'Configure um certificado A1 válido.');
@@ -59,11 +64,12 @@ class NsuController
             app(DistribuirDfeNsuAction::class)->execute($empresa);
         }
 
-        return $this->status($empresa, $tipo);
+        return $this->status($empresa, $tipo, $r);
     }
 
     public function recebidas(Cedente $empresa, string $tipo, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id);
         $this->type($tipo);
         $m = $tipo === 'nfe' ? NfeRecebida::class : NfseRecebida::class;
 
@@ -74,6 +80,7 @@ class NsuController
     {
         $this->type($tipo);
         $n = ($tipo === 'nfe' ? NfeRecebida::class : NfseRecebida::class)::findOrFail($id);
+        app(ProjectAccess::class)->authorizeCedente(request(), (int) $n->cedente_id);
         if (! $formato) {
             return ['data' => $n->load('eventos')];
         }
@@ -86,7 +93,7 @@ class NsuController
         if ($formato === 'pdf') {
             $pdf = $tipo === 'nfe' ? app(DanfeGenerator::class)->gerarDeCaminho($n->xml_path) : app(GerarDanfseRecebidaAction::class)->execute($n);
 
-            return response($pdf)->header('Content-Type','application/pdf');
+            return response($pdf)->header('Content-Type', 'application/pdf');
         }
         abort(404);
     }

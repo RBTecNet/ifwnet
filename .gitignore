@@ -3,6 +3,9 @@
 .env
 .env.backup
 .env.production
+/docker/local.env
+*.pfx
+*:Zone.Identifier
 .phpactor.json
 .phpunit.result.cache
 /.codex/

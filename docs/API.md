@@ -1,5 +1,7 @@
 # Manual da IFW Fiscal API
 
+> **Estado:** isolamento por projeto e credenciais escopadas estão implementados. Recuperação de operações fiscais ambíguas continua manual e a reconciliação por POST não pode contornar o controle durável. A suíte local não substitui homologação fiscal nem validação no MariaDB da implantação; consulte `PLANO-LOCK-FISCAL.md` e `PLANO-EVOLUCAO.md`.
+
 A IFW é uma API Laravel independente para integrar documentos fiscais a qualquer aplicação. Este manual cobre a instalação, cada endpoint, os dados de entrada, a autenticação e as configurações operacionais. A base dos exemplos é `http://localhost:8000/api/v1`.
 
 ## Instalação
@@ -47,7 +49,31 @@ Resposta `200`:
 
 Todos os outros endpoints exigem `Authorization: Bearer TOKEN`. O token expira e deve ser obtido novamente pelo mesmo endpoint; não há refresh token. `DELETE /auth/token` revoga o token usado naquela requisição. Chave inválida, token ausente, vencido ou revogado retornam `401`.
 
-A chave identifica a instalação inteira e permite administrar todas as empresas nela cadastradas. Não existe usuário de frontend, conexão com o ERP, cobrança de assinatura ou isolamento entre consumidores da mesma chave. Para clientes comerciais com isolamento completo, use uma instalação e banco próprios por cliente. Uma instalação pode administrar vários CNPJs do mesmo cliente.
+As credenciais de instalação são administrativas: podem gerenciar projetos e catálogos globais, mas não leem nem operam documentos fiscais. Cada aplicação deve receber uma credencial própria, vinculada a um projeto e limitada a `read` ou `write`. Usuários humanos ou de MCP também recebem permissões por projeto; a API revalida os vínculos a cada requisição, então a revogação de acesso tem efeito sobre tokens já emitidos.
+
+Crie um usuário e um projeto, conceda acesso e emita uma chave de integração. A chave é exibida uma única vez; guarde-a em um gerenciador de segredos:
+
+```bash
+php artisan fiscal:user:create "Operador MCP" mcp@example.invalid
+php artisan fiscal:project:create "ERP Vendas" erp-vendas
+php artisan fiscal:project:grant-user 1 2 operator
+php artisan fiscal:project:key 1 "ERP Vendas" --user=2 --permission=read --permission=write
+```
+
+Vincule um CNPJ existente ao projeto com `php artisan fiscal:project:link-company {projeto} {cedente}`. O mesmo CNPJ pode estar autorizado em mais de um projeto; certificados, NSU e configuração fiscal pertencem ao cadastro do CNPJ. Clientes, produtos e naturezas de operação são próprios de cada projeto. A sequência fiscal continua compartilhada por CNPJ, ambiente e série. Cada NF-e/NFS-e emitida registra o projeto de origem.
+
+As operações de gravação inferem o projeto quando a credencial tem acesso de escrita a um único projeto. Se houver mais de um, informe `X-Project-ID` com o ID autorizado. Leituras podem agregar projetos autorizados quando o cabeçalho não é enviado; os registros retornados preservam `project_id`. As consultas de notas recebidas também respeitam os projetos autorizados para o CNPJ.
+
+Revogue acessos com `php artisan fiscal:project:grant-user {projeto} {usuário} revoke`, credenciais com `php artisan fiscal:project:key --revoke={id}` ou suspenda o projeto com `php artisan fiscal:project:status {projeto} inativo`. Lotes já aceitos são trabalho confirmado: revogar uma credencial impede novas chamadas, mas não cancela uma transmissão já em andamento. Suspender o projeto impede o worker de iniciar os próximos itens; uma chamada fiscal externa já iniciada pode terminar. Para rotacionar/revogar a chave de um usuário, use `fiscal:user:key {usuário}` ou `--revoke`. Registros anteriores à implantação do escopo ficam sem projeto e não são atribuídos automaticamente; sua eventual classificação deve ser tratada caso a caso.
+
+### Nota sobre escala multi-projeto
+
+A arquitetura atual utiliza **isolamento lógico por `project_id`** no mesmo banco de dados e **travas duráveis (`FiscalGuard`) particionadas por `cedente:{id}`**, compartilhando a sequência fiscal por CNPJ. Essa abordagem cobre com segurança múltiplos projetos e CNPJs sem adicionar complexidade de infraestrutura (sem bancos separados por cliente, sem fila/lock distribuído externo).
+
+**Quando revisitar esta decisão (gatilhos objetivos):**
+- **Contenção no mesmo CNPJ:** se vários projetos emitirem simultaneamente em alto volume para o mesmo `cedente_id` e a serialização passar a gerar fila relevante (considerar particionar também por `modelo` ou série).
+- **Isolamento físico/contratual:** se algum cliente exigir banco de dados ou credenciais fiscais fisicamente segregados (subir instalação dedicada por cliente).
+- **Múltiplos hosts/instâncias:** validar backend de cache compartilhado (ex.: Redis) e política de monitoramento das travas em `fiscal_guards`.
 
 ## Requisições e respostas
 
@@ -61,7 +87,7 @@ curl -X POST http://localhost:8000/api/v1/nfes/1/transmitir \
   -H 'Accept: application/json' -H 'Idempotency-Key: transmitir-nfe-0001' -d '{}'
 ```
 
-A repetição concluída devolve o resultado gravado e `Idempotency-Replayed: true`. Corpo diferente com a mesma chave retorna `409`. Falha de comunicação ambígua conserva a operação pendente e impede a repetição automática; consulte o documento e reconcilie antes de tentar uma nova operação. Chamadas fiscais da instalação são serializadas por lock compartilhado.
+A repetição concluída devolve o resultado gravado e `Idempotency-Replayed: true`. Corpo diferente com a mesma chave retorna `409`. A chave é isolada por projeto, operação e rota. Falha de comunicação ambígua conserva a operação pendente e impede repetição automática. A rota `POST /nfes/{nfe}/reconciliar` não substitui a recuperação do lock durável; quando uma operação ambígua mantém o lock, a consulta automática permanece bloqueada para evitar um segundo escritor concorrendo com uma resposta atrasada. Siga o procedimento operacional de `PLANO-LOCK-FISCAL.md`. Chamadas fiscais continuam serializadas por lock compartilhado.
 
 Códigos HTTP: `200` sucesso, `201` cadastro/preparação, `202` lote aceito, `401` autenticação, `404` recurso/arquivo ausente, `409` conflito ou pendência, `422` validação/rejeição fiscal, `429` limite de chamadas, `502` falha HTTP do serviço fiscal, `504` timeout do WuzAPI e `500` falha inesperada. Rejeição fiscal não é autorização: examine também `status`, `codigo_retorno`, `motivo_retorno` ou `mensagens_erro` do documento. Erros de validação incluem `message` e `errors`.
 
@@ -180,7 +206,7 @@ Itens: até 990; quantidade e unitário positivos, desconto não maior que o bru
 | `PUT /nfes/{nfe}` | Mesmo corpo da criação; edita rascunho ou rejeição confirmada sem recibo/protocolo; preserva número, série e empresa |
 | `POST /nfes/{nfe}/transmitir` | Corpo `{}`; reserva número, assina, transmite e persiste retorno |
 | `POST /nfes/{nfe}/consultar-recibo` | Corpo `{}`; atualiza retorno assíncrono pelo recibo já salvo |
-| `POST /nfes/{nfe}/reconciliar` | Corpo `{}`; consulta chave salva e recupera XML protocolado após falha de comunicação |
+| `POST /nfes/{nfe}/reconciliar` | Corpo `{}`; consulta chave salva. Uma operação ambígua que mantém a trava durável pode bloquear esta rota; siga o procedimento de recuperação antes de reconciliar |
 | `POST /nfes/{nfe}/cancelar` | `{"justificativa":"Motivo com pelo menos quinze caracteres"}`; retorna evento |
 | `POST /nfes/{nfe}/carta-correcao` | `{"correcao":"Texto de correção com pelo menos quinze caracteres"}`; até 1000 caracteres, sequência calculada pelo motor |
 | `GET /nfes/{nfe}/xml` | XML salvo, `application/xml` |
@@ -385,13 +411,23 @@ Configure um worker para processar a fila padrão, inclusive a geração de PDF 
 php artisan queue:work --queue=default --tries=1 --timeout=300
 ```
 
-Configure `retry_after` da conexão de fila acima do timeout do worker, por exemplo 660 segundos. O lock da instalação é de pelo menos 600 segundos. Se um worker morrer durante um lote, o registro `processando` é intencional: exige conferência dos itens, sem retomada automática que possa retransmitir uma nota. Divida lotes demorados em grupos menores.
+Configure `retry_after` da conexão de fila acima do timeout do worker, por exemplo 660 segundos. Enquanto outra operação mantém o lock, o lote permanece pendente e retorna à fila a cada 15 segundos; monitore lotes pendentes para detectar contenção prolongada. Uma exceção não tratada marca o lote como falha. Se um worker morrer durante um lote, o registro `processando` é intencional: exige conferência dos itens, sem retomada automática que possa retransmitir uma nota. Divida lotes demorados em grupos menores.
+
+O timeout do job de lote é 300 segundos e pode prevalecer sobre a opção do worker. O padrão de 90 segundos para `REDIS_QUEUE_RETRY_AFTER` e `BEANSTALKD_QUEUE_RETRY_AFTER` é insuficiente para esse job: se usar uma dessas conexões, configure o respectivo valor acima do timeout efetivo, com margem. Para SQS, ajuste o prazo de visibilidade na própria fila. Confirme o comportamento no backend escolhido antes de colocá-lo em operação.
+
+HTTP, lotes e sincronização NSU usam um controle durável no banco além do lock temporário de cache, configurado por `FISCAL_LOCK_SECONDS` (mínimo 600 segundos). O controle durável não expira automaticamente; falhas inesperadas e processos interrompidos podem mantê-lo ocupado. Em instalações com múltiplos processos ou servidores, todos devem compartilhar o banco e o armazenamento de cache compatível com locks atômicos. Não libere o controle por edição direta do banco: isso pode permitir sobreposição com processo ainda ativo ou transmissão já recebida pelo fisco.
 
 ## Operações pendentes e recuperação
+
+`php artisan fiscal:inspecionar-trava` informa se existe trava, quando foi criada e seu identificador de conferência. A inspeção não comprova se o executor parou. O comando administrativo `fiscal:liberar-trava` exige esse identificador, operador, motivo, referência, `--executor-parado` e `--fisco-conferido`; ele verifica alguns estados pendentes, usa comparação da trava observada e registra auditoria na mesma transação da liberação. Essas opções são **declarações do operador**: o sistema não comprova automaticamente quiescência, identidade do operador nem resultado no fisco. Não as informe sem verificação real.
+
+O comando não libera se encontrar operação de API, lote, nota ou determinados eventos ainda em processamento. As consultas de reconciliação via POST também permanecem bloqueadas pela trava: o fluxo de reconciliação com o controle ocupado não foi implementado. Não edite registros manualmente para contornar o bloqueio. Consulte o responsável fiscal e mantenha a versão fora de produção até o fluxo completo ser implementado e testado.
 
 `GET /operacoes?page=1` lista ID, caminho, chave de idempotência, estado, HTTP e horários. Estados: `processing` e `complete`. Não retorna certificados, senhas ou corpos das operações.
 
 Após timeout, consulte a nota por ID, recibo ou reconciliação. Com o resultado externo confirmado, o administrador pode finalizar o registro de idempotência:
+
+Para um lote interrompido, consulte o lote e seus resultados já registrados, depois consulte individualmente cada documento e seu estado fiscal. Um lote em `processando` não é reexecutado automaticamente. Não conclua que um item não foi enviado apenas porque não há resultado local: confirme com o serviço fiscal antes de decidir qualquer nova transmissão. Investigue o worker e o lock antes de retomar operações; conserve os registros para auditoria.
 
 ```bash
 php artisan fiscal:resolver-operacao 15 /caminho/resultado-confirmado.json --http=200

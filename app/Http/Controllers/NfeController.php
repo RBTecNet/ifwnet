@@ -7,8 +7,11 @@ use App\Enums\Fiscal\FormaPagamentoNfe;
 use App\Enums\Fiscal\ManifestacaoDestinatario;
 use App\Enums\Fiscal\NfeStatus;
 use App\Models\Cedente;
+use App\Models\Cliente;
 use App\Models\Nfe;
+use App\Models\NfeNaturezaOperacao;
 use App\Models\NfeRecebida;
+use App\Models\Produto;
 use App\NotaFiscal\Actions\CancelarNfeAction;
 use App\NotaFiscal\Actions\CartaCorrecaoNfeAction;
 use App\NotaFiscal\Actions\ConsultarReciboNfeAction;
@@ -22,6 +25,7 @@ use App\NotaFiscal\DTO\RascunhoNfe;
 use App\NotaFiscal\Services\NfeXmlStorage;
 use App\NotaFiscal\Support\DanfeGenerator;
 use App\Services\Fiscal\SequenciaNfeService;
+use App\Services\Projects\ProjectAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,17 +37,29 @@ class NfeController
     public function index(Request $r)
     {
         $r->validate(['modelo' => 'sometimes|integer|in:55,65']);
+        $query = app(ProjectAccess::class)->scopeFiscalRecords(Nfe::query(), $r);
+        if ($r->filled('modelo')) {
+            $query->where('modelo', $r->integer('modelo'));
+        }
+        if ($r->filled('empresa_id')) {
+            app(ProjectAccess::class)->authorizeCedente($r, $r->integer('empresa_id'));
+            $query->where('cedente_id', $r->integer('empresa_id'));
+        }
 
-        return Nfe::when($r->filled('modelo'), fn ($q) => $q->where('modelo', $r->integer('modelo')))->when($r->filled('empresa_id'), fn ($q) => $q->where('cedente_id', $r->integer('empresa_id')))->orderByDesc('id')->paginate(20);
+        return $query->orderByDesc('id')->paginate(20);
     }
 
     public function show(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id);
+
         return ['data' => $nfe->load('itens', 'pagamentos', 'parcelas', 'eventos')];
     }
 
     public function store(Request $r, ?int $modelo = null, ?int $serie = null): JsonResponse
     {
+        $projectAccess = app(ProjectAccess::class);
+        $projectId = $projectAccess->activeId($r);
         $modelo ??= $r->integer('modelo', 55);
         $nfce = $modelo === 65;
         $d = $r->validate([
@@ -73,6 +89,14 @@ class NfeController
             'modalidade_frete' => 'sometimes|integer|in:0,1,2,3,4,9',
             'chave_referenciada' => 'nullable|digits:44',
         ]);
+        $projectAccess->authorizeCedente($r, (int) $d['empresa_id'], 'write');
+        if (($d['cliente_id'] ?? null) !== null) {
+            abort_unless(Cliente::where('project_id', $projectId)->whereKey($d['cliente_id'])->exists(), 404);
+        }
+        abort_unless(NfeNaturezaOperacao::where('project_id', $projectId)->whereKey($d['natureza_operacao_id'])->exists(), 404);
+        foreach ($d['itens'] as $item) {
+            abort_unless(Produto::where('project_id', $projectId)->whereKey($item['produto_id'])->exists(), 404);
+        }
         if ($nfce) {
             abort_if(isset($d['integracao']) && ! in_array($d['forma_pagamento'], ['03', '04', '17'], true), 422,
                 'A integração de pagamento da NFC-e exige cartão ou PIX.');
@@ -105,12 +129,14 @@ class NfeController
             serieNfce: $nfce ? ($d['serie_nfce'] ?? $serie) : null,
             integracao: $d['integracao'] ?? null,
         ));
+        $n->forceFill(['project_id' => $projectId])->save();
 
         return response()->json(['data' => $n->load('itens')], 201);
     }
 
     public function converter(Request $request, Nfe $nfce, ConverterNfceEmNfeAction $converter): JsonResponse
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($request, (int) $nfce->project_id, (int) $nfce->cedente_id, 'write');
         abort_unless($nfce->modelo === 65, 422, 'Somente NFC-e modelo 65 pode ser convertida.');
         $dados = $request->validate([
             'cliente_id' => [Rule::requiredIf($nfce->cliente_id === null), 'integer', 'exists:clientes,id'],
@@ -118,10 +144,12 @@ class NfeController
             'sem_circulacao' => $request->boolean('cancelar_nfce') ? 'required|accepted' : 'sometimes|boolean',
             'justificativa' => [Rule::requiredIf($request->boolean('cancelar_nfce')), 'string', 'min:15', 'max:255'],
         ]);
+        $clienteId = (int) ($dados['cliente_id'] ?? $nfce->cliente_id);
+        abort_unless(Cliente::where('project_id', $nfce->project_id)->whereKey($clienteId)->exists(), 404);
 
         $nota = $converter->execute(
             $nfce,
-            (int) ($dados['cliente_id'] ?? $nfce->cliente_id),
+            $clienteId,
             $request->user()->id,
             $request->boolean('cancelar_nfce') ? $dados['justificativa'] : null,
         );
@@ -131,6 +159,7 @@ class NfeController
 
     public function reconciliar(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
         abort_if($nfe->status === NfeStatus::Cancelada, 409, 'Uma nota cancelada não pode ser reautorizada.');
         abort_unless($nfe->chave_acesso, 422, 'Esta nota ainda não possui chave para consulta.');
         $res = app(NfeGatewayContract::class)->consultarChave($nfe->emitenteFiscal(), $nfe->chave_acesso);
@@ -149,6 +178,7 @@ class NfeController
 
     public function update(Nfe $nfe, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
         abort_unless(in_array($nfe->status->value, ['rascunho', 'rejeitada']) && ! $nfe->recibo && ! $nfe->protocolo, 422, 'Somente rascunho ou rejeição confirmada sem recibo/protocolo permite edição.');
         abort_unless((int) $r->input('empresa_id') === $nfe->cedente_id, 422, 'Empresa emitente não pode mudar.');
 
@@ -184,16 +214,21 @@ class NfeController
 
     public function transmitir(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
+
         return ['data' => app(TransmitirNfeAction::class)->execute($nfe)];
     }
 
     public function recibo(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
+
         return ['data' => app(ConsultarReciboNfeAction::class)->execute($nfe)];
     }
 
     public function consultar(Cedente $empresa, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id, 'write');
         $d = $r->validate(['chave' => 'required|digits:44', 'ambiente' => 'required|in:homologacao,producao']);
 
         return ['data' => app(NfeGatewayContract::class)->consultarChave($empresa->noAmbienteNfe(AmbienteNfe::from($d['ambiente']), (int) substr($d['chave'], 20, 2) === 65 ? 65 : 55), $d['chave'])];
@@ -201,6 +236,7 @@ class NfeController
 
     public function cancelar(Nfe $nfe, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
         $d = $r->validate(['justificativa' => 'required|string|min:15|max:255']);
 
         return ['data' => app(CancelarNfeAction::class)->execute($nfe, $d['justificativa'], $r->user()->id)];
@@ -208,6 +244,7 @@ class NfeController
 
     public function corrigir(Nfe $nfe, Request $r)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
         $d = $r->validate(['correcao' => 'required|string|min:15|max:1000']);
 
         return ['data' => app(CartaCorrecaoNfeAction::class)->execute($nfe, $d['correcao'], $r->user()->id)];
@@ -215,6 +252,7 @@ class NfeController
 
     public function xml(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id);
         $xml = app(NfeXmlStorage::class)->ler($nfe->xml_path);
         abort_unless($xml, 404, 'XML não disponível.');
 
@@ -223,11 +261,14 @@ class NfeController
 
     public function danfe(Nfe $nfe)
     {
+        app(ProjectAccess::class)->authorizeFiscalRecord(request(), (int) $nfe->project_id, (int) $nfe->cedente_id);
+
         return response(app(DanfeGenerator::class)->gerar($nfe))->header('Content-Type', 'application/pdf');
     }
 
     public function numeracao(Cedente $empresa, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id, $r->isMethod('PUT') ? 'write' : 'read');
         $d = $r->validate(['modelo' => 'sometimes|integer|in:55,65', 'serie' => 'required|integer|between:1,999', 'ambiente' => 'required|in:homologacao,producao', 'ultima_nota_emitida' => 'required_if:_method,PUT|sometimes|integer|min:0|max:999999998']);
         $s = app(SequenciaNfeService::class);
         $a = AmbienteNfe::from($d['ambiente']);
@@ -241,6 +282,7 @@ class NfeController
 
     public function inutilizar(Cedente $empresa, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $empresa->id, 'write');
         $d = $r->validate(['modelo' => 'sometimes|integer|in:55,65', 'ambiente' => 'required|in:homologacao,producao', 'serie' => 'required|integer|between:1,999', 'numero_inicial' => 'required|integer|min:1|max:999999999', 'numero_final' => 'required|integer|gte:numero_inicial|max:999999999', 'justificativa' => 'required|string|min:15|max:255']);
         $a = AmbienteNfe::from($d['ambiente']);
 
@@ -249,6 +291,7 @@ class NfeController
 
     public function manifestar(NfeRecebida $recebida, Request $r)
     {
+        app(ProjectAccess::class)->authorizeCedente($r, $recebida->cedente_id, 'write');
         $d = $r->validate(['tipo' => ['required', Rule::enum(ManifestacaoDestinatario::class)], 'justificativa' => 'nullable|string|min:15|max:255']);
 
         return ['data' => app(ManifestarNfeRecebidaAction::class)->execute($recebida, ManifestacaoDestinatario::from($d['tipo']), $d['justificativa'] ?? '', $r->user()->id)];
