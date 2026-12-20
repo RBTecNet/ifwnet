@@ -66,6 +66,15 @@ As operações de gravação inferem o projeto quando a credencial tem acesso de
 
 Revogue acessos com `php artisan fiscal:project:grant-user {projeto} {usuário} revoke`, credenciais com `php artisan fiscal:project:key --revoke={id}` ou suspenda o projeto com `php artisan fiscal:project:status {projeto} inativo`. Lotes já aceitos são trabalho confirmado: revogar uma credencial impede novas chamadas, mas não cancela uma transmissão já em andamento. Suspender o projeto impede o worker de iniciar os próximos itens; uma chamada fiscal externa já iniciada pode terminar. Para rotacionar/revogar a chave de um usuário, use `fiscal:user:key {usuário}` ou `--revoke`. Registros anteriores à implantação do escopo ficam sem projeto e não são atribuídos automaticamente; sua eventual classificação deve ser tratada caso a caso.
 
+### Nota sobre escala multi-projeto
+
+A arquitetura atual utiliza **isolamento lógico por `project_id`** no mesmo banco de dados e **travas duráveis (`FiscalGuard`) particionadas por `cedente:{id}`**, compartilhando a sequência fiscal por CNPJ. Essa abordagem cobre com segurança múltiplos projetos e CNPJs sem adicionar complexidade de infraestrutura (sem bancos separados por cliente, sem fila/lock distribuído externo).
+
+**Quando revisitar esta decisão (gatilhos objetivos):**
+- **Contenção no mesmo CNPJ:** se vários projetos emitirem simultaneamente em alto volume para o mesmo `cedente_id` e a serialização passar a gerar fila relevante (considerar particionar também por `modelo` ou série).
+- **Isolamento físico/contratual:** se algum cliente exigir banco de dados ou credenciais fiscais fisicamente segregados (subir instalação dedicada por cliente).
+- **Múltiplos hosts/instâncias:** validar backend de cache compartilhado (ex.: Redis) e política de monitoramento das travas em `fiscal_guards`.
+
 ## Requisições e respostas
 
 Use JSON UTF-8, `Accept: application/json`, documentos e códigos sem pontuação e datas `YYYY-MM-DD`. IDs são os retornados pela própria API. Valores monetários são números na entrada e podem ser strings decimais na resposta. Os documentos fiscais individuais vêm em `data`. A consulta de um cadastro por ID retorna o objeto diretamente. A paginação segue o formato Laravel, com `data`, `current_page`, `last_page` e URLs de navegação.
