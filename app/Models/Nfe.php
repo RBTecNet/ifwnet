@@ -44,6 +44,8 @@ class Nfe extends Model
         'consumidor_final',
         'cfop',
         'valor_produtos',
+        'valor_seguro',
+        'outras_despesas',
         'valor_desconto',
         'valor_frete',
         'valor_icms',
@@ -70,10 +72,14 @@ class Nfe extends Model
         return [
             'modelo' => 'integer',
             'nfce_origem_id' => 'integer',
+            'encargo_id' => 'integer',
+            'dados_debito' => 'array',
             'status' => NfeStatus::class,
             'ambiente' => AmbienteNfe::class,
             'consumidor_final' => 'boolean',
             'valor_produtos' => 'decimal:2',
+            'valor_seguro' => 'decimal:2',
+            'outras_despesas' => 'decimal:2',
             'valor_desconto' => 'decimal:2',
             'valor_frete' => 'decimal:2',
             'valor_icms' => 'decimal:2',
@@ -87,7 +93,10 @@ class Nfe extends Model
 
     public function emitenteFiscal(): Cedente
     {
-        return $this->cedente->noAmbienteNfe($this->ambiente, $this->modelo ?? 55);
+        $emitente = $this->cedente->noAmbienteNfe($this->ambiente, $this->modelo ?? 55);
+        $emitente->debitoEncargo = $this->encargo_id !== null;
+
+        return $emitente;
     }
 
     public function cedente(): BelongsTo

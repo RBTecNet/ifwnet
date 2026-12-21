@@ -10,7 +10,7 @@ use App\Enums\Fiscal\FormaPagamentoNfe;
 readonly class RascunhoNfe
 {
     /**
-     * @param  array<int, array{produto_id: int, quantidade: float, valor_unitario: float, desconto?: float}>  $itens
+     * @param  array<int, array{produto_id: int, quantidade: float, valor_unitario: float, desconto?: float, valor_frete?: string, valor_seguro?: string, outras_despesas?: string}>  $itens
      * @param  array{tpIntegra: int|string, CNPJ?: string, tBand?: string, cAut?: string, CNPJReceb?: string, idTermPag?: string}|null  $integracao
      * @param  array<int, array{vencimento: string, valor: float}>  $parcelas
      */
@@ -31,5 +31,7 @@ readonly class RascunhoNfe
         public int $modelo = 55,
         public ?int $serieNfce = null,
         public ?array $integracao = null,
+        public float $valorSeguro = 0.0,
+        public float $outrasDespesas = 0.0,
     ) {}
 }

@@ -7,6 +7,8 @@ use App\Models\Nfe;
 use App\Models\NfeItem;
 use App\NotaFiscal\Exceptions\NfeGatewayException;
 use App\NotaFiscal\Support\CodigoTributarioIcms;
+use App\NotaFiscal\Support\TributacaoEncargos;
+use Illuminate\Support\Carbon;
 use NFePHP\NFe\Make;
 
 /**
@@ -29,22 +31,21 @@ class PrepararNfeAction
         $nfe->loadMissing(['cedente.fiscal', 'cliente', 'naturezaOperacao', 'itens', 'pagamentos', 'parcelas']);
 
         $cedente = $nfe->emitenteFiscal();
-        $cliente = $nfe->cliente;
-
         $codigoMunicipioEmitente = (string) $cedente->fiscal?->codigo_municipio_ibge;
 
         if (strlen($codigoMunicipioEmitente) !== 7) {
             throw new NfeGatewayException('A empresa está sem o código do município. Complete o cadastro antes de emitir.');
         }
 
-        // Notas antigas já têm uma fotografia do código; validar também antes de chamar a biblioteca.
-        foreach ($nfe->itens as $item) {
-            if ($erro = CodigoTributarioIcms::erroDoItem($item, $nfe->regimeTributario()?->destacaIcms() ?? false)) {
-                throw new NfeGatewayException($erro);
+        if ($nfe->encargo_id === null) {
+            foreach ($nfe->itens as $item) {
+                if ($erro = CodigoTributarioIcms::erroDoItem($item, $nfe->regimeTributario()?->destacaIcms() ?? false)) {
+                    throw new NfeGatewayException($erro);
+                }
             }
         }
 
-        $make = new Make;
+        $make = $nfe->encargo_id !== null ? new Make('PL_010g') : new Make;
 
         $this->identificacao($make, $nfe, $codigoMunicipioEmitente);
         $this->emitente($make, $nfe, $codigoMunicipioEmitente);
@@ -74,6 +75,13 @@ class PrepararNfeAction
 
     private function identificacao(Make $make, Nfe $nfe, string $codigoMunicipioEmitente): void
     {
+        $debito = $nfe->encargo_id !== null;
+        $emissao = $nfe->transmitida_em ?? now();
+        if ($debito) {
+            $emissao = $emissao->copy()->setTimezone('America/Sao_Paulo')->setDateFrom(
+                Carbon::parse($nfe->dados_debito['data'], 'America/Sao_Paulo')
+            );
+        }
         $presencial = $nfe->modelo === 65 || $nfe->nfce_origem_id !== null;
         $make->taginfNFe((object) ['versao' => '4.00']);
 
@@ -82,11 +90,11 @@ class PrepararNfeAction
             'cUF' => substr($codigoMunicipioEmitente, 0, 2),
             /** Codigo da nota, gravado na criacao e SEMPRE o mesmo em todo reenvio. */
             'cNF' => $nfe->codigo_numerico,
-            'natOp' => $this->limitar($nfe->naturezaOperacao->nome, 60),
+            'natOp' => $debito ? 'Multa e juros' : $this->limitar($nfe->naturezaOperacao->nome, 60),
             'mod' => $nfe->modelo ?? 55,
             'serie' => (int) $nfe->serie,
             'nNF' => (int) $nfe->numero,
-            'dhEmi' => ($nfe->transmitida_em ?? now())->format('Y-m-d\TH:i:sP'),
+            'dhEmi' => $emissao->format('Y-m-d\TH:i:sP'),
             /** 1 = saida (venda). */
             'tpNF' => 1,
             'idDest' => $nfe->destino_operacao,
@@ -95,16 +103,17 @@ class PrepararNfeAction
             'tpImp' => $nfe->modelo === 65 ? 4 : 1,
             'tpEmis' => 1,
             'tpAmb' => $nfe->ambiente->codigoSefaz(),
-            'finNFe' => $nfe->chave_referenciada !== null ? 4 : 1,
+            'finNFe' => $debito ? 6 : ($nfe->chave_referenciada !== null ? 4 : 1),
+            'tpNFDebito' => $debito ? '04' : null,
             'indFinal' => $nfe->consumidor_final ? 1 : 0,
             /** 9 = operacao nao presencial (o padrao de quem vende e entrega). */
-            'indPres' => $presencial ? 1 : 9,
+            'indPres' => $debito ? 0 : ($presencial ? 1 : 9),
             /**
              * Venda nao presencial obriga a dizer se houve intermediador (marketplace, aplicativo).
              * 0 = venda direta, sem intermediador — que e o caso de quem vende pelo proprio sistema.
              * Sem este campo a SEFAZ recusa a nota (rejeicao 434).
              */
-            'indIntermed' => $presencial ? null : 0,
+            'indIntermed' => ($presencial || $debito) ? null : 0,
             'procEmi' => 0,
             'verProc' => 'Cronus',
         ]);
@@ -183,6 +192,7 @@ class PrepararNfeAction
     private function item(Make $make, Nfe $nfe, NfeItem $item): void
     {
         $gtin = $item->gtinParaNota();
+        $debito = $nfe->dados_debito['itens'][$item->ordem - 1] ?? null;
 
         $make->tagprod((object) [
             'item' => $item->ordem,
@@ -200,12 +210,45 @@ class PrepararNfeAction
             'uTrib' => $this->limitar($item->unidade, 6),
             'qTrib' => $this->numero($item->quantidade, 4),
             'vUnTrib' => $this->numero($item->valor_unitario, 4),
+            'vFrete' => (float) $item->valor_frete > 0 ? $item->valor_frete : null,
+            'vSeg' => (float) $item->valor_seguro > 0 ? $item->valor_seguro : null,
+            'vOutro' => (float) $item->outras_despesas > 0 ? $item->outras_despesas : null,
             'vDesc' => (float) $item->valor_desconto > 0 ? $this->numero($item->valor_desconto, 2) : null,
             /** 1 = este item entra no total da nota. */
             'indTot' => 1,
+            'vItem' => $debito['total'] ?? null,
         ]);
 
         $make->tagimposto((object) ['item' => $item->ordem]);
+
+        if ($nfe->encargo_id !== null) {
+            if ($debito === null) {
+                throw new NfeGatewayException('O item não possui o rateio de encargos.');
+            }
+            $grupo = ['item' => $item->ordem, 'CST' => $debito['cst'], 'cClassTrib' => $debito['c_class_trib']];
+            if (isset($debito['aliquotas'])) {
+                $grupo['vBC'] = $debito['base'];
+                $grupo['vIBS'] = bcadd($debito['ibs_uf'], $debito['ibs_mun'], 2);
+                foreach (TributacaoEncargos::COMPONENTES as $nome => $tag) {
+                    $grupo["g{$tag}_p{$tag}"] = $debito['aliquotas'][$nome];
+                    $grupo["g{$tag}_v{$tag}"] = $debito[$nome];
+                    if (isset($debito['reducao'][$nome])) {
+                        $grupo["g{$tag}_pRedAliq"] = $debito['reducao'][$nome];
+                        $grupo["g{$tag}_pAliqEfet"] = $debito['efetivas'][$nome];
+                    }
+                    if (isset($debito['diferimento'][$nome])) {
+                        $grupo["g{$tag}_pDif"] = $debito['diferimento'][$nome];
+                        $grupo["g{$tag}_vDif"] = $debito['diferidos'][$nome];
+                    }
+                }
+            }
+            $make->tagIBSCBS((object) $grupo);
+            $make->tagDFeReferenciado((object) [
+                'item' => $item->ordem, 'chaveAcesso' => $nfe->dados_debito['chave'], 'nItem' => $debito['item'],
+            ]);
+
+            return;
+        }
 
         $this->icms($make, $nfe, $item);
         $this->pisCofins($make, $nfe, $item);
@@ -268,6 +311,9 @@ class PrepararNfeAction
 
     private function totais(Make $make, Nfe $nfe): void
     {
+        if ($nfe->encargo_id !== null) {
+            $make->tagTotal((object) ['vNFTot' => $nfe->valor_total]);
+        }
         $make->tagICMSTot((object) [
             'vBC' => $this->numero($nfe->valor_icms_base, 2),
             'vICMS' => $this->numero($nfe->valor_icms, 2),
@@ -279,15 +325,15 @@ class PrepararNfeAction
             'vFCPSTRet' => '0.00',
             'vProd' => $this->numero($nfe->valor_produtos, 2),
             'vFrete' => $this->numero($nfe->valor_frete, 2),
-            'vSeg' => '0.00',
+            'vSeg' => $nfe->valor_seguro ?? '0.00',
             'vDesc' => $this->numero($nfe->valor_desconto, 2),
             'vII' => '0.00',
             'vIPI' => '0.00',
             'vIPIDevol' => '0.00',
             'vPIS' => '0.00',
             'vCOFINS' => '0.00',
-            'vOutro' => '0.00',
-            'vNF' => $this->numero($nfe->valor_total, 2),
+            'vOutro' => $nfe->outras_despesas ?? '0.00',
+            'vNF' => $this->numero($nfe->encargo_id !== null ? $nfe->valor_produtos : $nfe->valor_total, 2),
         ]);
     }
 

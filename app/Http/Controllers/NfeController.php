@@ -23,6 +23,7 @@ use App\NotaFiscal\Actions\TransmitirNfeAction;
 use App\NotaFiscal\Contracts\NfeGatewayContract;
 use App\NotaFiscal\DTO\RascunhoNfe;
 use App\NotaFiscal\Services\NfeXmlStorage;
+use App\NotaFiscal\Support\ComposicaoNfe;
 use App\NotaFiscal\Support\DanfeGenerator;
 use App\Services\Fiscal\SequenciaNfeService;
 use App\Services\Projects\ProjectAccess;
@@ -36,8 +37,10 @@ class NfeController
 {
     public function index(Request $r)
     {
-        $r->validate(['modelo' => 'sometimes|integer|in:55,65']);
-        $query = app(ProjectAccess::class)->scopeFiscalRecords(Nfe::query(), $r);
+        $r->validate(['modelo' => 'sometimes|integer|in:55,65', 'finalidade' => 'sometimes|in:venda,debito_encargo']);
+        $query = app(ProjectAccess::class)->scopeFiscalRecords(Nfe::query(), $r)
+            ->when($r->input('finalidade') === 'venda', fn ($q) => $q->whereNull('encargo_id'))
+            ->when($r->input('finalidade') === 'debito_encargo', fn ($q) => $q->whereNotNull('encargo_id'));
         if ($r->filled('modelo')) {
             $query->where('modelo', $r->integer('modelo'));
         }
@@ -68,11 +71,11 @@ class NfeController
             'empresa_id' => 'required|exists:cedentes,id',
             'cliente_id' => ($nfce ? 'nullable' : 'required').'|exists:clientes,id',
             'natureza_operacao_id' => 'required|exists:nfe_naturezas_operacao,id',
-            'itens' => 'required|array|min:1|max:990',
+            'itens' => 'required|array|list|min:1|max:990',
             'itens.*.produto_id' => 'required|exists:produtos,id',
             'itens.*.quantidade' => 'required|numeric|gt:0',
             'itens.*.valor_unitario' => 'required|numeric|gt:0',
-            'itens.*.desconto' => 'sometimes|numeric|min:0',
+            'itens.*.desconto' => 'sometimes|numeric|decimal:0,2|min:0',
             'forma_pagamento' => ['required', Rule::enum(FormaPagamentoNfe::class)],
             'integracao' => $nfce ? 'required_if:forma_pagamento,03,04|array:tpIntegra,CNPJ,tBand,cAut,CNPJReceb,idTermPag|min:1' : 'prohibited',
             'integracao.tpIntegra' => 'required_with:integracao|in:1,2',
@@ -85,7 +88,12 @@ class NfeController
             'parcelas' => 'required_if:a_prazo,true|array',
             'parcelas.*.vencimento' => 'required|date_format:Y-m-d',
             'parcelas.*.valor' => 'required|numeric|gt:0',
-            'valor_frete' => 'sometimes|numeric|min:0',
+            'valor_frete' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
+            'valor_seguro' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
+            'outras_despesas' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
+            'itens.*.valor_frete' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
+            'itens.*.valor_seguro' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
+            'itens.*.outras_despesas' => 'sometimes|numeric|decimal:0,2|between:0,9999999999999.99',
             'modalidade_frete' => 'sometimes|integer|in:0,1,2,3,4,9',
             'chave_referenciada' => 'nullable|digits:44',
         ]);
@@ -97,20 +105,18 @@ class NfeController
         foreach ($d['itens'] as $item) {
             abort_unless(Produto::where('project_id', $projectId)->whereKey($item['produto_id'])->exists(), 404);
         }
+        $d = ComposicaoNfe::distribuirDespesas($d);
         if ($nfce) {
             abort_if(isset($d['integracao']) && ! in_array($d['forma_pagamento'], ['03', '04', '17'], true), 422,
                 'A integração de pagamento da NFC-e exige cartão ou PIX.');
             abort_if(($d['a_prazo'] ?? false) || ! empty($d['parcelas']) || isset($d['chave_referenciada'])
-                || ($d['valor_frete'] ?? 0) > 0 || ($d['modalidade_frete'] ?? 9) != 9, 422,
+                || $d['valor_frete'] > 0 || $d['valor_seguro'] > 0 || $d['outras_despesas'] > 0 || ($d['modalidade_frete'] ?? 9) != 9, 422,
                 'A NFC-e presencial exige venda à vista, sem frete nem referência a outra nota.');
         }
         $forma = FormaPagamentoNfe::from($d['forma_pagamento']);
         abort_if(($d['a_prazo'] ?? false) && ! $forma->aceitaPrazo(), 422, 'Forma de pagamento incompatível com venda a prazo.');
-        $total = round(array_sum(array_map(fn ($i) => round($i['quantidade'] * $i['valor_unitario'], 2) - ($i['desconto'] ?? 0), $d['itens'])) + ($d['valor_frete'] ?? 0), 2);
-        foreach ($d['itens'] as $i) {
-            abort_if(($i['desconto'] ?? 0) > round($i['quantidade'] * $i['valor_unitario'], 2), 422, 'Desconto maior que o valor do item.');
-        }
         if ($d['a_prazo'] ?? false) {
+            $total = round(array_sum(array_map(fn (array $i): float => round(round($i['quantidade'], 4) * round($i['valor_unitario'], 4), 2) - ($i['desconto'] ?? 0), $d['itens'])) + $d['valor_frete'] + $d['valor_seguro'] + $d['outras_despesas'], 2);
             abort_if(abs(array_sum(array_column($d['parcelas'], 'valor')) - $total) > 0.009, 422, 'Soma das parcelas deve corresponder ao total.');
         }
         $n = app(MontarNfeAction::class)->execute(new RascunhoNfe(
@@ -121,7 +127,9 @@ class NfeController
             formaPagamento: $forma,
             aPrazo: $d['a_prazo'] ?? false,
             parcelas: $d['parcelas'] ?? [],
-            valorFrete: $d['valor_frete'] ?? 0,
+            valorFrete: $d['valor_frete'],
+            valorSeguro: $d['valor_seguro'],
+            outrasDespesas: $d['outras_despesas'],
             modalidadeFrete: $d['modalidade_frete'] ?? 9,
             chaveReferenciada: $d['chave_referenciada'] ?? null,
             userId: $r->user()->id,
@@ -179,6 +187,7 @@ class NfeController
     public function update(Nfe $nfe, Request $r)
     {
         app(ProjectAccess::class)->authorizeFiscalRecord($r, (int) $nfe->project_id, (int) $nfe->cedente_id, 'write');
+        abort_if($nfe->encargo_id !== null, 409, 'Notas de débito não podem ser editadas como vendas.');
         abort_unless(in_array($nfe->status->value, ['rascunho', 'rejeitada']) && ! $nfe->recibo && ! $nfe->protocolo, 422, 'Somente rascunho ou rejeição confirmada sem recibo/protocolo permite edição.');
         abort_unless((int) $r->input('empresa_id') === $nfe->cedente_id, 422, 'Empresa emitente não pode mudar.');
 

@@ -1521,6 +1521,2059 @@
         }
       }
     },
+    "/empresas/{empresa}/tributos/coletas": {
+      "get": {
+        "summary": "Listar coletas",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_coletas_get__empresas__empresa__tributos_coletas",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ColetaTributos"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/coletas/{coleta}": {
+      "get": {
+        "summary": "Consultar andamento",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_coleta_get__empresas__empresa__tributos_coletas__coleta_",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "coleta",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ColetaTributos"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/coletas/{coleta}/atualizar": {
+      "post": {
+        "summary": "Atualizar o tíquete existente",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_atualizar_post__empresas__empresa__tributos_coletas__coleta__atualizar",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "coleta",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ColetaTributos"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/conciliacao": {
+      "get": {
+        "summary": "Consultar conciliacao",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_conciliacao",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/credenciais/cbs": {
+      "put": {
+        "summary": "Salvar credenciais CBS",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_configurar_put__empresas__empresa__tributos_credenciais_cbs",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "empresa_id": {
+                          "type": "integer"
+                        },
+                        "ambiente": {
+                          "type": "string",
+                          "enum": [
+                            "homologacao",
+                            "producao_beta"
+                          ],
+                          "default": "homologacao"
+                        },
+                        "configurada": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": []
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredenciaisCBS"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/creditos": {
+      "get": {
+        "summary": "Consultar creditos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_creditos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/debitos": {
+      "get": {
+        "summary": "Consultar debitos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_debitos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/importar": {
+      "post": {
+        "summary": "Importar arquivo fiscal JSON ou ZIP",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_importar_post__empresas__empresa__tributos_importar",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ColetaTributos"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ArquivoApuracao"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/movimentos": {
+      "get": {
+        "summary": "Consultar movimentos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_movimentos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/pagamentos": {
+      "get": {
+        "summary": "Consultar pagamentos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_pagamentos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/recolhimentos": {
+      "get": {
+        "summary": "Consultar recolhimentos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_recolhimentos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PosicaoTributaria"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/saldos": {
+      "get": {
+        "summary": "Consultar saldos",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_consultar_get__empresas__empresa__tributos_saldos",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          },
+          {
+            "name": "tributo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cbs",
+                "ibs"
+              ]
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SaldosTributos"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/sincronizar": {
+      "post": {
+        "summary": "Solicitar dados da Receita Federal",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_sincronizar_post__empresas__empresa__tributos_sincronizar",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "202": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ColetaTributos"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Abertura sem confirmação. Consulte as coletas antes de repetir."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColetaCBS"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empresas/{empresa}/tributos/status": {
+      "get": {
+        "summary": "Ver configuração e cota local",
+        "tags": [
+          "Apuração IBS e CBS"
+        ],
+        "operationId": "TributoController_status_get__empresas__empresa__tributos_status",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao_beta"
+              ],
+              "default": "homologacao"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "empresa_id": {
+                          "type": "integer"
+                        },
+                        "cnpj_raiz": {
+                          "type": "string"
+                        },
+                        "ambiente": {
+                          "type": "string",
+                          "enum": [
+                            "homologacao",
+                            "producao_beta"
+                          ],
+                          "default": "homologacao"
+                        },
+                        "configurada": {
+                          "type": "boolean"
+                        },
+                        "aberturas_restantes": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": []
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/encargos": {
+      "get": {
+        "summary": "Listar encargos",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_index_get__encargos",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "tipo_documento",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfse"
+              ]
+            }
+          },
+          {
+            "name": "documento_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "recebimento_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ativo",
+                "estornado",
+                "renegociado"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      },
+      "post": {
+        "summary": "Ratear encargos de uma baixa entre notas e itens",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_store_post__encargos",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Encargo"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RecebimentoDocumentos"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "Para várias origens, a soma dos principais positivos deve fechar o principal da baixa. A resposta data contém uma parte por nota. Use recebimento_id para recuperar o grupo."
+      }
+    },
+    "/encargos/lote": {
+      "post": {
+        "summary": "Registrar lote atômico de recebimentos",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_lote_post__encargos_lote",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "itens": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Encargo"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "itens"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/encargos/pendentes": {
+      "get": {
+        "summary": "Listar encargos ativos sem nota de débito",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_index_get__encargos_pendentes",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "tipo_documento",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfse"
+              ]
+            }
+          },
+          {
+            "name": "documento_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "recebimento_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ativo",
+                "estornado",
+                "renegociado"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/encargos/resumo": {
+      "get": {
+        "summary": "Consolidar encargos por competência",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_resumo_get__encargos_resumo",
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "tipo_documento",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfse"
+              ]
+            }
+          },
+          {
+            "name": "documento_id",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "recebimento_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "homologacao",
+                "producao"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ativo",
+                "estornado",
+                "renegociado"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/encargos/{encargo}": {
+      "get": {
+        "summary": "Consultar encargo e conciliação",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_show_get__encargos__encargo_",
+        "parameters": [
+          {
+            "name": "encargo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/encargos/{encargo}/estornar": {
+      "post": {
+        "summary": "Estornar registro financeiro",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_estornar_post__encargos__encargo__estornar",
+        "parameters": [
+          {
+            "name": "encargo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "motivo"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/encargos/{encargo}/renegociar": {
+      "post": {
+        "summary": "Substituir registro por uma baixa corrigida",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_renegociar_post__encargos__encargo__renegociar",
+        "parameters": [
+          {
+            "name": "encargo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 255
+                  },
+                  "novo": {
+                    "$ref": "#/components/schemas/Encargo"
+                  }
+                },
+                "required": [
+                  "motivo",
+                  "novo"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/lotes": {
       "get": {
         "summary": "Listar",
@@ -1954,6 +4007,17 @@
               "enum": [
                 55,
                 65
+              ]
+            }
+          },
+          {
+            "name": "finalidade",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "venda",
+                "debito_encargo"
               ]
             }
           }
@@ -2447,6 +4511,564 @@
             "description": "Falha no serviço fiscal"
           }
         }
+      }
+    },
+    "/nfes/{nfe}/nota-debito": {
+      "post": {
+        "summary": "Preparar NF-e de débito 04",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_debitoNfe_post__nfes__nfe__nota_debito",
+        "parameters": [
+          {
+            "name": "nfe",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "Conflito ou operação pendente"
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          },
+          "201": {
+            "description": "Sucesso. Consulte docs/API.md para estados fiscais e formato dos registros.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "encargo_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "confirmar_tributacao": {
+                    "const": true
+                  },
+                  "tributacao_itens": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "item": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 990
+                            },
+                            "cst": {
+                              "type": "string",
+                              "enum": [
+                                "000"
+                              ]
+                            },
+                            "c_class_trib": {
+                              "type": "string",
+                              "enum": [
+                                "000001",
+                                "000003",
+                                "000004",
+                                "000005"
+                              ]
+                            },
+                            "ibs_uf": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "ibs_mun": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "cbs": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "item",
+                            "cst",
+                            "c_class_trib",
+                            "ibs_uf",
+                            "ibs_mun",
+                            "cbs"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "item": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 990
+                            },
+                            "cst": {
+                              "type": "string",
+                              "enum": [
+                                "200"
+                              ]
+                            },
+                            "c_class_trib": {
+                              "type": "string",
+                              "enum": [
+                                "200002",
+                                "200003",
+                                "200004",
+                                "200005",
+                                "200006",
+                                "200007",
+                                "200008",
+                                "200009",
+                                "200010",
+                                "200011",
+                                "200012",
+                                "200013",
+                                "200014",
+                                "200015",
+                                "200020",
+                                "200023",
+                                "200030",
+                                "200031",
+                                "200032",
+                                "200033",
+                                "200034",
+                                "200035",
+                                "200036",
+                                "200038",
+                                "200039",
+                                "200043",
+                                "200047",
+                                "200053",
+                                "200054"
+                              ]
+                            },
+                            "ibs_uf": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "ibs_mun": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "cbs": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "item",
+                            "cst",
+                            "c_class_trib",
+                            "ibs_uf",
+                            "ibs_mun",
+                            "cbs"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "item": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 990
+                            },
+                            "cst": {
+                              "type": "string",
+                              "enum": [
+                                "410"
+                              ]
+                            },
+                            "c_class_trib": {
+                              "type": "string",
+                              "enum": [
+                                "410001",
+                                "410002",
+                                "410003",
+                                "410004",
+                                "410005",
+                                "410006",
+                                "410007",
+                                "410008",
+                                "410009",
+                                "410012",
+                                "410013",
+                                "410014",
+                                "410016",
+                                "410017",
+                                "410019",
+                                "410020",
+                                "410022",
+                                "410023",
+                                "410024",
+                                "410025",
+                                "410026",
+                                "410027",
+                                "410029",
+                                "410030",
+                                "410031",
+                                "410035",
+                                "410999"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "item",
+                            "cst",
+                            "c_class_trib"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "item": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 990
+                            },
+                            "cst": {
+                              "type": "string",
+                              "enum": [
+                                "510"
+                              ]
+                            },
+                            "c_class_trib": {
+                              "type": "string",
+                              "enum": [
+                                "510001"
+                              ]
+                            },
+                            "ibs_uf": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "ibs_mun": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "cbs": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "diferimento": {
+                              "type": "object",
+                              "properties": {
+                                "ibs_uf": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                },
+                                "ibs_mun": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                },
+                                "cbs": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ibs_uf",
+                                "ibs_mun",
+                                "cbs"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "item",
+                            "cst",
+                            "c_class_trib",
+                            "ibs_uf",
+                            "ibs_mun",
+                            "cbs",
+                            "diferimento"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "item": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 990
+                            },
+                            "cst": {
+                              "type": "string",
+                              "enum": [
+                                "515"
+                              ]
+                            },
+                            "c_class_trib": {
+                              "type": "string",
+                              "enum": [
+                                "515001"
+                              ]
+                            },
+                            "ibs_uf": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "ibs_mun": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "cbs": {
+                              "oneOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                }
+                              ]
+                            },
+                            "diferimento": {
+                              "type": "object",
+                              "properties": {
+                                "ibs_uf": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                },
+                                "ibs_mun": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                },
+                                "cbs": {
+                                  "oneOf": [
+                                    {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^[0-9]{1,3}(?:\\.[0-9]{1,4})?$"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ibs_uf",
+                                "ibs_mun",
+                                "cbs"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "item",
+                            "cst",
+                            "c_class_trib",
+                            "ibs_uf",
+                            "ibs_mun",
+                            "cbs",
+                            "diferimento"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 990
+                  }
+                },
+                "required": [
+                  "encargo_id",
+                  "confirmar_tributacao"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Declare somente os itens com encargos positivos sem IBS/CBS no XML de origem. O débito referencia a chave e o número de cada item."
       }
     },
     "/nfes/{nfe}/reconciliar": {
@@ -3276,6 +5898,75 @@
           },
           "502": {
             "description": "Falha no serviço fiscal"
+          }
+        }
+      }
+    },
+    "/nfses/{nfse}/nota-debito": {
+      "post": {
+        "summary": "Consultar bloqueio do leiaute nacional de débito",
+        "tags": [
+          "Encargos"
+        ],
+        "operationId": "EncargoController_debitoNfse_post__nfses__nfse__nota_debito",
+        "parameters": [
+          {
+            "name": "nfse",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Autenticação inválida"
+          },
+          "404": {
+            "description": "Recurso não encontrado"
+          },
+          "409": {
+            "description": "NFSE_DEBITO_INDISPONIVEL. O encargo permanece registrado sem criação de DPS."
+          },
+          "422": {
+            "description": "Validação ou rejeição fiscal"
+          },
+          "429": {
+            "description": "Limite de chamadas"
+          },
+          "502": {
+            "description": "Falha no serviço fiscal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "encargo_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "encargo_id"
+                ]
+              }
+            }
           }
         }
       }
@@ -4455,6 +7146,45 @@
                 "desconto": {
                   "type": "number",
                   "minimum": 0
+                },
+                "valor_frete": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
+                },
+                "valor_seguro": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
+                },
+                "outras_despesas": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -4500,7 +7230,17 @@
             }
           },
           "valor_frete": {
-            "type": "number"
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
           },
           "modalidade_frete": {
             "type": "integer",
@@ -4523,6 +7263,32 @@
               55
             ],
             "default": 55
+          },
+          "valor_seguro": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "outras_despesas": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
           }
         },
         "required": [
@@ -4919,6 +7685,773 @@
           "itens",
           "forma_pagamento"
         ]
+      },
+      "CredenciaisCBS": {
+        "type": "object",
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao_beta"
+            ],
+            "default": "homologacao"
+          },
+          "client_id": {
+            "type": "string",
+            "maxLength": 512,
+            "writeOnly": true
+          },
+          "client_secret": {
+            "type": "string",
+            "maxLength": 2048,
+            "writeOnly": true,
+            "format": "password"
+          },
+          "ni_consumidor": {
+            "type": "string",
+            "pattern": "^([0-9]{11}|[0-9]{14})$",
+            "description": "CPF ou CNPJ do titular da credencial da Receita"
+          }
+        },
+        "required": [
+          "client_id",
+          "client_secret",
+          "ni_consumidor"
+        ]
+      },
+      "ColetaCBS": {
+        "type": "object",
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao_beta"
+            ],
+            "default": "homologacao"
+          },
+          "tributo": {
+            "type": "string",
+            "enum": [
+              "cbs"
+            ]
+          },
+          "recurso": {
+            "type": "string",
+            "enum": [
+              "creditos",
+              "debitos",
+              "pagamentos",
+              "recolhimentos"
+            ],
+            "default": "creditos"
+          }
+        },
+        "required": []
+      },
+      "ArquivoApuracao": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "tributo": {
+                "type": "string",
+                "enum": [
+                  "cbs"
+                ]
+              },
+              "ambiente": {
+                "type": "string",
+                "enum": [
+                  "homologacao",
+                  "producao_beta"
+                ],
+                "default": "homologacao"
+              },
+              "recurso": {
+                "type": "string",
+                "enum": [
+                  "creditos",
+                  "debitos",
+                  "pagamentos",
+                  "recolhimentos"
+                ],
+                "default": "creditos"
+              },
+              "arquivo": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "required": [
+              "tributo",
+              "arquivo"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "tributo": {
+                "type": "string",
+                "enum": [
+                  "ibs"
+                ]
+              },
+              "ambiente": {
+                "type": "string",
+                "enum": [
+                  "homologacao"
+                ]
+              },
+              "recurso": {
+                "type": "string",
+                "enum": [
+                  "movimentos"
+                ]
+              },
+              "partes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "arquivo": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "required": [
+              "tributo",
+              "arquivo",
+              "partes"
+            ]
+          }
+        ]
+      },
+      "ColetaTributos": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cedente_id": {
+            "type": "integer"
+          },
+          "raiz": {
+            "type": "string"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao_beta"
+            ],
+            "default": "homologacao"
+          },
+          "tributo": {
+            "type": "string",
+            "enum": [
+              "cbs",
+              "ibs"
+            ]
+          },
+          "recurso": {
+            "type": "string"
+          },
+          "fonte": {
+            "type": "string",
+            "enum": [
+              "receita",
+              "arquivo"
+            ]
+          },
+          "registros": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "abrindo",
+              "pendente",
+              "concluida",
+              "erro",
+              "incerta",
+              "expirada",
+              "falha_download"
+            ]
+          },
+          "erro": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxima_consulta": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concluida_em": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tributo",
+          "recurso",
+          "status"
+        ]
+      },
+      "PosicaoTributaria": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "coleta_id": {
+            "type": "integer"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao_beta"
+            ],
+            "default": "homologacao"
+          },
+          "tributo": {
+            "type": "string",
+            "enum": [
+              "cbs",
+              "ibs"
+            ]
+          },
+          "recurso": {
+            "type": "string"
+          },
+          "competencia": {
+            "type": "string"
+          },
+          "chave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "atualizacao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detalhes": {
+            "type": "object"
+          },
+          "valores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "fonte": {
+            "type": "string",
+            "enum": [
+              "receita",
+              "arquivo"
+            ]
+          },
+          "documento_localizado": {
+            "type": "boolean"
+          },
+          "nfe_recebida_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "nfse_recebida_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": []
+      },
+      "SaldosTributos": {
+        "type": "object",
+        "properties": {
+          "empresa_id": {
+            "type": "integer"
+          },
+          "cnpj_raiz": {
+            "type": "string"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao_beta"
+            ],
+            "default": "homologacao"
+          },
+          "competencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "moeda": {
+            "type": "string",
+            "enum": [
+              "BRL"
+            ]
+          },
+          "natureza": {
+            "type": "string",
+            "enum": [
+              "informativa"
+            ]
+          },
+          "tributos": {
+            "type": "object",
+            "properties": {
+              "cbs": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "posicoes",
+                      "movimentos"
+                    ]
+                  },
+                  "cobertura": {
+                    "type": "string",
+                    "enum": [
+                      "sem_dados",
+                      "parcial"
+                    ]
+                  },
+                  "registros": {
+                    "type": "integer"
+                  },
+                  "ultima_atualizacao": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "saldo_credor_observado": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "saldo_liberado_para_uso": {
+                    "type": "null"
+                  },
+                  "totais": {
+                    "type": [
+                      "object",
+                      "array"
+                    ]
+                  }
+                },
+                "required": []
+              },
+              "ibs": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "posicoes",
+                      "movimentos"
+                    ]
+                  },
+                  "cobertura": {
+                    "type": "string",
+                    "enum": [
+                      "sem_dados",
+                      "parcial"
+                    ]
+                  },
+                  "registros": {
+                    "type": "integer"
+                  },
+                  "ultima_atualizacao": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "saldo_credor_observado": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "saldo_liberado_para_uso": {
+                    "type": "null"
+                  },
+                  "totais": {
+                    "type": [
+                      "object",
+                      "array"
+                    ]
+                  }
+                },
+                "required": []
+              }
+            },
+            "required": []
+          }
+        },
+        "required": []
+      },
+      "Encargo": {
+        "type": "object",
+        "properties": {
+          "empresa_id": {
+            "type": "integer"
+          },
+          "tipo_documento": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfse"
+            ]
+          },
+          "documento_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recebimento_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
+          },
+          "data_recebimento": {
+            "type": "string",
+            "format": "date"
+          },
+          "valor_original": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_principal": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_juros": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_multa": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_recebido": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "itens_origem": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 990
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 990
+          },
+          "saldos_itens": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 990,
+            "items": {
+              "type": "object",
+              "properties": {
+                "item": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 990
+                },
+                "valor": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "item",
+                "valor"
+              ]
+            }
+          }
+        },
+        "required": [
+          "empresa_id",
+          "tipo_documento",
+          "documento_id",
+          "recebimento_id",
+          "data_recebimento",
+          "valor_original",
+          "valor_recebido"
+        ],
+        "not": {
+          "required": [
+            "itens_origem",
+            "saldos_itens"
+          ]
+        }
+      },
+      "RecebimentoDocumentos": {
+        "type": "object",
+        "properties": {
+          "empresa_id": {
+            "type": "integer"
+          },
+          "recebimento_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
+          },
+          "data_recebimento": {
+            "type": "string",
+            "format": "date"
+          },
+          "valor_principal": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_recebido": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_juros": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "valor_multa": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+              }
+            ]
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "nfe",
+                    "nfse"
+                  ]
+                },
+                "documento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "valor_principal": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
+                },
+                "valor_original": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "multipleOf": 0.01
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                    }
+                  ]
+                },
+                "itens_origem": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 990
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 990
+                },
+                "saldos_itens": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 990,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 990
+                      },
+                      "valor": {
+                        "oneOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0,
+                            "multipleOf": 0.01
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,13}(?:\\.[0-9]{1,2})?$"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "valor"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "tipo",
+                "documento_id",
+                "valor_principal"
+              ],
+              "not": {
+                "required": [
+                  "itens_origem",
+                  "saldos_itens"
+                ]
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "empresa_id",
+          "recebimento_id",
+          "data_recebimento",
+          "valor_principal",
+          "valor_recebido",
+          "documentos"
+        ],
+        "additionalProperties": false
       }
     }
   }

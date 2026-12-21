@@ -10,6 +10,8 @@ class Cedente extends Model
 {
     public int $modeloNfe = 55;
 
+    public bool $debitoEncargo = false;
+
     protected $table = 'cedentes';
 
     protected $guarded = ['id', 'tenant_id'];

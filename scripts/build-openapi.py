@@ -3,6 +3,7 @@
 php scripts/export-contract.php > docs/catalogos.json
 """
 import json,re
+from copy import deepcopy
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 routes=json.loads((root/'docs/routes.json').read_text());catalogs=json.loads((root/'docs/catalogos.json').read_text())
@@ -48,7 +49,87 @@ ibs['properties'].update({'consumo_pessoal':integer(enum=[0,1]),'imovel':{'type'
 telefone=string(pattern='^[1-9][0-9]{7,14}$')
 anexo=obj({'telefone':telefone,'formato':enum(['pdf','xml']),'legenda':string(maxLength=1024)},['telefone','formato'])
 venda={'anyOf':[{'$ref':'#/components/schemas/Nfe'},{'$ref':'#/components/schemas/Nfce'}]}
+ambiente_tributos=string(enum=['homologacao','producao_beta'],default='homologacao')
+recurso_cbs=string(enum=['creditos','debitos','pagamentos','recolhimentos'],default='creditos')
+tributo=enum(['cbs','ibs'])
+schemas['CredenciaisCBS']=obj({
+ 'ambiente':ambiente_tributos,'client_id':string(maxLength=512,writeOnly=True),
+ 'client_secret':string(maxLength=2048,writeOnly=True,format='password'),
+ 'ni_consumidor':string(pattern='^([0-9]{11}|[0-9]{14})$',description='CPF ou CNPJ do titular da credencial da Receita')
+},['client_id','client_secret','ni_consumidor'])
+schemas['ColetaCBS']=obj({'ambiente':ambiente_tributos,'tributo':enum(['cbs']),'recurso':recurso_cbs})
+schemas['ArquivoApuracao']={'oneOf':[
+ obj({'tributo':enum(['cbs']),'ambiente':ambiente_tributos,'recurso':recurso_cbs,'arquivo':string(format='binary')},['tributo','arquivo']),
+ obj({'tributo':enum(['ibs']),'ambiente':enum(['homologacao']),'recurso':enum(['movimentos']),
+      'partes':integer(minimum=1,maximum=100),'arquivo':string(format='binary')},['tributo','arquivo','partes'])
+]}
+schemas['ColetaTributos']=obj({
+ 'id':integer(),'cedente_id':integer(),'raiz':string(),'ambiente':ambiente_tributos,'tributo':tributo,
+ 'recurso':string(),'fonte':enum(['receita','arquivo']),'registros':integer(),
+ 'status':enum(['abrindo','pendente','concluida','erro','incerta','expirada','falha_download']),
+ 'erro':{'type':['string','null']},'proxima_consulta':{'type':['string','null']},'concluida_em':{'type':['string','null']},
+ 'created_at':string(),'updated_at':string()
+},['id','tributo','recurso','status'])
+schemas['PosicaoTributaria']=obj({
+ 'id':integer(),'coleta_id':integer(),'ambiente':ambiente_tributos,'tributo':tributo,'recurso':string(),
+ 'competencia':string(),'chave':{'type':['string','null']},'atualizacao':string(format='date-time'),
+ 'detalhes':{'type':'object'},'valores':{'type':'object','additionalProperties':string()},'fonte':enum(['receita','arquivo']),
+ 'documento_localizado':{'type':'boolean'},'nfe_recebida_id':{'type':['integer','null']},'nfse_recebida_id':{'type':['integer','null']}
+})
+resumo_tributo=obj({'tipo':enum(['posicoes','movimentos']),'cobertura':enum(['sem_dados','parcial']),
+ 'registros':integer(),'ultima_atualizacao':{'type':['string','null']},'saldo_credor_observado':{'type':['string','null']},
+ 'saldo_liberado_para_uso':{'type':'null'},'totais':{'type':['object','array']}})
+schemas['SaldosTributos']=obj({'empresa_id':integer(),'cnpj_raiz':string(),'ambiente':ambiente_tributos,
+ 'competencia':{'type':['string','null']},'chave':{'type':['string','null']},'moeda':enum(['BRL']),
+ 'natureza':enum(['informativa']),'tributos':obj({'cbs':resumo_tributo,'ibs':resumo_tributo})})
+dinheiro={'oneOf':[number(minimum=0,multipleOf=0.01),string(pattern=r'^[0-9]{1,13}(?:\.[0-9]{1,2})?$')]}
+despesas={k:dinheiro for k in ['valor_frete','valor_seguro','outras_despesas']}
+nfe=schemas['Nfe']['properties']
+nfe['itens']=deepcopy(nfe['itens'])
+nfe['itens']['items']['properties'].update(despesas)
+nfe.update(despesas)
+selecao={'itens_origem':{'type':'array','items':integer(minimum=1,maximum=990),'uniqueItems':True,'minItems':1,'maxItems':990},
+ 'saldos_itens':{'type':'array','minItems':1,'maxItems':990,'items':obj({'item':integer(minimum=1,maximum=990),'valor':dinheiro},['item','valor'])}}
+regra_selecao={'not':{'required':['itens_origem','saldos_itens']}}
+schemas['Encargo']=obj({
+ 'empresa_id':integer(),'tipo_documento':enum(['nfe','nfse']),'documento_id':integer(minimum=1),
+ 'recebimento_id':string(pattern='^[A-Za-z0-9_.:-]{1,100}$'),'data_recebimento':string(format='date'),
+ 'valor_original':dinheiro,'valor_principal':dinheiro,'valor_juros':dinheiro,'valor_multa':dinheiro,'valor_recebido':dinheiro,
+ **selecao
+},['empresa_id','tipo_documento','documento_id','recebimento_id','data_recebimento','valor_original','valor_recebido'])
+schemas['Encargo'].update(regra_selecao)
+origem=obj({'tipo':enum(['nfe','nfse']),'documento_id':integer(minimum=1),'valor_principal':dinheiro,'valor_original':dinheiro,
+ **selecao},['tipo','documento_id','valor_principal'])
+origem.update(regra_selecao,additionalProperties=False)
+comuns=['empresa_id','recebimento_id','data_recebimento','valor_principal','valor_recebido']
+schemas['RecebimentoDocumentos']=obj({
+ **{k:schemas['Encargo']['properties'][k] for k in comuns+['valor_juros','valor_multa']},
+ 'documentos':{'type':'array','items':origem,'minItems':1,'maxItems':100}
+},comuns+['documentos'])
+schemas['RecebimentoDocumentos']['additionalProperties']=False
+encargo={'$ref':'#/components/schemas/Encargo'}
+aliquota={'oneOf':[number(minimum=0,maximum=100),string(pattern=r'^[0-9]{1,3}(?:\.[0-9]{1,4})?$')]}
+classes=json.loads((root/'resources/classificacoes-encargos-nfe.json').read_text())
+tributacao_encargo={'oneOf':[]}
+taxas={k:aliquota for k in ['ibs_uf','ibs_mun','cbs']}
+for cst in sorted({classe['cst'] for classe in classes.values()}):
+ props={'item':integer(minimum=1,maximum=990),'cst':enum([cst]),
+        'c_class_trib':enum([codigo for codigo,classe in classes.items() if classe['cst']==cst])}
+ if cst!='410':props.update(taxas)
+ if cst in ['510','515']:props['diferimento']={**obj(taxas,taxas),'additionalProperties':False}
+ tributacao_encargo['oneOf'].append({**obj(props,props),'additionalProperties':False})
+motivo_encargo=string(minLength=15,maxLength=255)
 body={
+ 'EncargoController@store':{'oneOf':[encargo,{'$ref':'#/components/schemas/RecebimentoDocumentos'}]},
+ 'EncargoController@lote':obj({'itens':{'type':'array','items':encargo,'minItems':1,'maxItems':100}},['itens']),
+ 'EncargoController@estornar':obj({'motivo':motivo_encargo},['motivo']),
+ 'EncargoController@renegociar':obj({'motivo':motivo_encargo,'novo':encargo},['motivo','novo']),
+ 'EncargoController@debitoNfe':obj({'encargo_id':integer(minimum=1),'confirmar_tributacao':{'const':True},
+    'tributacao_itens':{'type':'array','items':tributacao_encargo,'minItems':1,'maxItems':990}},['encargo_id','confirmar_tributacao']),
+ 'EncargoController@debitoNfse':obj({'encargo_id':integer(minimum=1)},['encargo_id']),
+ 'TributoController@configurar':{'$ref':'#/components/schemas/CredenciaisCBS'},
+ 'TributoController@sincronizar':{'$ref':'#/components/schemas/ColetaCBS'},
+ 'TributoController@importar':{'$ref':'#/components/schemas/ArquivoApuracao'},
  'WhatsAppController@mensagem':obj({'telefone':telefone,'mensagem':string(maxLength=4096)},['telefone','mensagem']),
  'WhatsAppController@nfe':anexo,'WhatsAppController@nfse':anexo,
  'AuthController@token':obj({'api_key':string()},['api_key']),
@@ -85,7 +166,7 @@ for r in routes:
    if method=='HEAD':continue
    method=method.lower();params=[]
    for name in re.findall(r'{([^}]+)}',path):
-    sch=integer() if name in ['id','nfe','nfce','nfse','empresa','recebida','lote'] else string()
+    sch=integer() if name in ['id','nfe','nfce','nfse','empresa','recebida','lote','coleta','encargo'] else string()
     if name=='catalog':sch=enum(list(catalogs))
     if name=='tipo':sch=enum(['nfe','nfse'])
     if name=='formato':sch=enum(['xml','pdf'])
@@ -106,6 +187,49 @@ for r in routes:
    if auth:op['security']=[]
    if method in ['post','put']:
     media='multipart/form-data' if methodname=='certificado' else 'application/json';op['requestBody']={'required':True,'content':{media:{'schema':body.get(action,obj({}))}}}
+   if method=='get' and action=='NfeController@index':
+    params.append({'name':'finalidade','in':'query','schema':enum(['venda','debito_encargo'])})
+   if action.startswith('EncargoController@'):
+    op['tags']=['Encargos']
+    op['summary']={'store':'Ratear encargos de uma baixa entre notas e itens','index':'Listar encargos','resumo':'Consolidar encargos por competência',
+     'show':'Consultar encargo e conciliação','lote':'Registrar lote atômico de recebimentos','estornar':'Estornar registro financeiro',
+     'renegociar':'Substituir registro por uma baixa corrigida','debitoNfe':'Preparar NF-e de débito 04','debitoNfse':'Consultar bloqueio do leiaute nacional de débito'}[methodname]
+    if path.endswith('/pendentes'):op['summary']='Listar encargos ativos sem nota de débito'
+    if methodname=='store':op['description']='Para várias origens, a soma dos principais positivos deve fechar o principal da baixa. A resposta data contém uma parte por nota. Use recebimento_id para recuperar o grupo.'
+    if methodname=='debitoNfe':op['description']='Declare somente os itens com encargos positivos sem IBS/CBS no XML de origem. O débito referencia a chave e o número de cada item.'
+    if methodname in ['index','resumo']:
+     filtros={'empresa_id':integer(),'competencia':string(pattern='^[0-9]{4}-(0[1-9]|1[0-2])$'),'tipo_documento':enum(['nfe','nfse']),
+       'documento_id':integer(),'recebimento_id':string(),'ambiente':enum(['homologacao','producao']),'situacao':enum(['ativo','estornado','renegociado'])}
+     params.extend({'name':k,'in':'query','schema':v} for k,v in filtros.items())
+    if methodname in ['store','lote','renegociar','debitoNfe']:op['responses']['201']=op['responses'].pop(code)
+    if methodname=='debitoNfse':
+     op['responses'].pop(code)
+     op['responses']['409']={'description':'NFSE_DEBITO_INDISPONIVEL. O encargo permanece registrado sem criação de DPS.'}
+   if action.startswith('TributoController@'):
+    endpoint=path.rsplit('/',1)[-1]
+    op['tags']=['Apuração IBS e CBS']
+    op['summary']={'configurar':'Salvar credenciais CBS','sincronizar':'Solicitar dados da Receita Federal',
+       'importar':'Importar arquivo fiscal JSON ou ZIP','coletas':'Listar coletas','coleta':'Consultar andamento',
+       'atualizar':'Atualizar o tíquete existente','status':'Ver configuração e cota local'}.get(methodname,'Consultar '+endpoint)
+    if methodname in ['coletas','consultar','status']:
+     filtros={'ambiente':ambiente_tributos}
+     if methodname!='status':filtros['tributo']=tributo
+     if methodname=='consultar':
+      filtros.update({'competencia':string(pattern='^[0-9]{4}-(0[1-9]|1[0-2])$'),'chave':string(maxLength=100)})
+      if endpoint!='saldos':filtros['per_page']=integer(minimum=1,maximum=100)
+     if methodname!='status' and endpoint!='saldos':filtros['page']=integer(minimum=1)
+     params.extend({'name':k,'in':'query','schema':v} for k,v in filtros.items())
+    if methodname=='importar':
+     op['requestBody']['content']={'multipart/form-data':{'schema':body[action]}}
+    result={'$ref':'#/components/schemas/ColetaTributos'}
+    if methodname=='status':result=obj({'empresa_id':integer(),'cnpj_raiz':string(),'ambiente':ambiente_tributos,'configurada':{'type':'boolean'},'aberturas_restantes':{'type':['object','null']}})
+    if methodname=='configurar':result=obj({'empresa_id':integer(),'ambiente':ambiente_tributos,'configurada':{'type':'boolean'}})
+    if methodname=='consultar':result={'$ref':'#/components/schemas/'+('SaldosTributos' if endpoint=='saldos' else 'PosicaoTributaria')}
+    if methodname in ['coletas','consultar'] and endpoint!='saldos':result={'type':'array','items':result}
+    status={'importar':'201','sincronizar':'202'}.get(methodname,'200')
+    op['responses'][status]=op['responses'].pop(code)
+    op['responses'][status]['content']['application/json']['schema']=obj({'data':result},['data'])
+    if methodname=='sincronizar':op['responses']['504']={'description':'Abertura sem confirmação. Consulte as coletas antes de repetir.'}
    if action=='WhatsAppController@nfe':op['summary']='Enviar NF-e ou NFC-e pelo WhatsApp'
    if action=='WhatsAppController@nfse':op['summary']='Enviar NFS-e pelo WhatsApp'
    if action=='WhatsAppController@status':op['summary']='Consultar conexão do WhatsApp'

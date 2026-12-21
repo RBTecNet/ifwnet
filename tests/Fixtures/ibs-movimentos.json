@@ -1,0 +1,63 @@
+{
+  "header": {
+    "nomearquivo": "ibs-001.json",
+    "tiposolicitacao": "diferencial(delta)",
+    "datageracao": "2026-12-02 08:00:00",
+    "parametrosgeracao": {
+      "datainicial": "2026-12-01 00:00:00",
+      "datafinal": "2026-12-01 23:59:59",
+      "qtdoperacoes": 1
+    },
+    "operacoes": [
+      {
+        "ID": 15001,
+        "CHAVE_ACESSO": "35261198765432000199550010000000011000000010",
+        "DTH_EMISSAO": "2026-12-01 08:02:00.000 -03:00",
+        "DTH_AUTORIZACAO": "2026-12-01 08:03:00.000 -03:00",
+        "CNPJ_FORNECEDOR": "98765432",
+        "CNPJ_ADQUIRENTE": "12345678",
+        "extrato_cc": {
+          "hash": "0000000000000000000000000000000000000000",
+          "lista": [
+            {
+              "ID": 1,
+              "DTH_LANCTO": "2026-12-01 10:01:00.000 -03:00",
+              "MOV": "Aquisição",
+              "CREDITO_A_PROPRIAR": 1000,
+              "CREDITO_NAO_UTILIZADO": 0,
+              "CREDITO_UTILIZADO": 0,
+              "DEBITO_EM_ABERTO": 0,
+              "DEBITO_EXTINTO": 0,
+              "RECURSO_FINANCEIRO_DISPONIVEL_PARA_TRANSFERENCIA": 0,
+              "RECURSO_FINANCEIRO_A_TRANSFERIR": 0
+            },
+            {
+              "ID": 2,
+              "DTH_LANCTO": "2026-12-01 10:02:00.000 -03:00",
+              "MOV": "Apropriação",
+              "CREDITO_A_PROPRIAR": -750,
+              "CREDITO_NAO_UTILIZADO": 750,
+              "CREDITO_UTILIZADO": 0,
+              "DEBITO_EM_ABERTO": 0,
+              "DEBITO_EXTINTO": 0,
+              "RECURSO_FINANCEIRO_DISPONIVEL_PARA_TRANSFERENCIA": 0,
+              "RECURSO_FINANCEIRO_A_TRANSFERIR": 0
+            },
+            {
+              "ID": 3,
+              "DTH_LANCTO": "2026-12-01 10:03:00.000 -03:00",
+              "MOV": "Compensação",
+              "CREDITO_A_PROPRIAR": 0,
+              "CREDITO_NAO_UTILIZADO": -300,
+              "CREDITO_UTILIZADO": 300,
+              "DEBITO_EM_ABERTO": 0,
+              "DEBITO_EXTINTO": 0,
+              "RECURSO_FINANCEIRO_DISPONIVEL_PARA_TRANSFERENCIA": 0,
+              "RECURSO_FINANCEIRO_A_TRANSFERIR": 0
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

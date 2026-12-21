@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +25,9 @@ class FiscalOperation
         $projectId = $r->attributes->get('manage_global_catalogs') ? null : app(ProjectAccess::class)->activeId($r);
         $scope = ($projectId ?? 'global').':'.$r->method().':'.$r->path();
         $body = $r->except('certificado');
+        if ($r->hasFile('arquivo') && $r->file('arquivo') instanceof UploadedFile) {
+            $body['arquivo'] = hash_file('sha256', $r->file('arquivo')->getRealPath());
+        }
         if ($r->hasFile('certificado')) {
             $body['certificado_sha256'] = hash_file('sha256', $r->file('certificado')->getRealPath());
         }

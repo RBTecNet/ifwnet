@@ -81,6 +81,7 @@ class MontarNfeAction
                 'quantidade' => (float) $item['quantidade'],
                 'valor_unitario' => (float) $item['valor_unitario'],
                 'desconto' => (float) ($item['desconto'] ?? 0),
+                'acrescimos' => ($item['valor_frete'] ?? 0) + ($item['valor_seguro'] ?? 0) + ($item['outras_despesas'] ?? 0),
             ];
         }
 
@@ -126,9 +127,11 @@ class MontarNfeAction
                 'valor_produtos' => $operacao->valorProdutos(),
                 'valor_desconto' => $operacao->valorDesconto(),
                 'valor_frete' => $rascunho->valorFrete,
+                'valor_seguro' => $rascunho->valorSeguro,
+                'outras_despesas' => $rascunho->outrasDespesas,
                 'valor_icms' => $operacao->valorIcms(),
                 'valor_icms_base' => $operacao->valorIcmsBase(),
-                'valor_total' => $operacao->valorTotal($rascunho->valorFrete),
+                'valor_total' => $operacao->valorTotal($rascunho->valorFrete + $rascunho->valorSeguro + $rascunho->outrasDespesas),
                 'modalidade_frete' => $rascunho->modalidadeFrete,
                 'informacoes_complementares' => $operacao->informacoesComplementares,
                 'chave_referenciada' => $rascunho->chaveReferenciada,
@@ -136,7 +139,11 @@ class MontarNfeAction
             ]);
 
             foreach ($operacao->itens as $item) {
+                $entrada = $rascunho->itens[$item->ordem - 1];
                 $nfe->itens()->create([
+                    'valor_frete' => $entrada['valor_frete'] ?? 0,
+                    'valor_seguro' => $entrada['valor_seguro'] ?? 0,
+                    'outras_despesas' => $entrada['outras_despesas'] ?? 0,
                     'produto_id' => $item->produto->id,
                     'ordem' => $item->ordem,
                     'codigo' => $item->produto->codigo_interno ?? (string) $item->produto->id,

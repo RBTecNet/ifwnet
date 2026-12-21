@@ -44,7 +44,7 @@ class TributacaoIcmsResolver
     ];
 
     /**
-     * @param  array<int, array{produto: Produto, quantidade: float, valor_unitario: float, desconto: float}>  $itens
+     * @param  array<int, array{produto: Produto, quantidade: float, valor_unitario: float, desconto: float, acrescimos?: float}>  $itens
      */
     public function resolver(
         NfeConfiguracao $configuracao,
@@ -96,7 +96,7 @@ class TributacaoIcmsResolver
     }
 
     /**
-     * @param  array{produto: Produto, quantidade: float, valor_unitario: float, desconto: float}  $item
+     * @param  array{produto: Produto, quantidade: float, valor_unitario: float, desconto: float, acrescimos?: float}  $item
      */
     private function tributarItem(
         array $item,
@@ -149,7 +149,7 @@ class TributacaoIcmsResolver
          * O desconto reduz a base de calculo: o imposto incide sobre o que o cliente realmente
          * paga, nao sobre o preco de tabela.
          */
-        $base = $valorTotal;
+        $base = round($valorTotal + ($item['acrescimos'] ?? 0), 2);
         $valorIcms = round($base * $aliquota / 100, 2);
 
         return new TributacaoItem(

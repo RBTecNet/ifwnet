@@ -2,7 +2,7 @@
 
 API REST em Laravel para integrar vendas e serviços de um ERP ou PDV à SEFAZ e à NFS-e Nacional. A aplicação mantém banco, certificados, numeração e arquivos próprios. O envio de mensagens e documentos pelo WhatsApp é opcional e usa uma instância do WuzAPI.
 
-[Início rápido](#inicio) · [Arquitetura](#arquitetura) · [Contrato HTTP](#http) · [Cadastros e certificado](#cadastros) · [NF-e e NFC-e](#vendas) · [Conversão](#conversao) · [NFS-e](#servicos) · [WhatsApp](#whatsapp) · [NSU](#nsu) · [Lotes](#lotes) · [Recuperação](#recuperacao) · [Operação](#operacao) · [Desenvolvimento](#desenvolvimento)
+[Início rápido](#inicio) · [Arquitetura](#arquitetura) · [Contrato HTTP](#http) · [Cadastros e certificado](#cadastros) · [NF-e e NFC-e](#vendas) · [Conversão](#conversao) · [NFS-e](#servicos) · [Encargos](#encargos) · [IBS e CBS](#tributos) · [WhatsApp](#whatsapp) · [NSU](#nsu) · [Lotes](#lotes) · [Recuperação](#recuperacao) · [Operação](#operacao) · [Desenvolvimento](#desenvolvimento)
 
 | Necessidade | Ponto de partida | Resultado da preparação |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ API REST em Laravel para integrar vendas e serviços de um ERP ou PDV à SEFAZ e
 | Cliente pediu NF-e para uma venda de balcão | `POST /nfces/{nfce}/converter-em-nfe` | Rascunho de modelo 55 vinculado à origem |
 | Serviço com DPS 1.01 | `POST /nfses/1.01` | DPS numerada, assinada e validada |
 | Serviço com DPS 1.02, NT 009 | `POST /nfses/1.02` | DPS numerada, assinada e validada |
+| Consultar apuração de IBS e CBS | [Configuração e exemplos](docs/tributos.md) | Saldos informativos por empresa, tributo e competência |
 | Entrega ao cliente | [WhatsApp via WuzAPI](#whatsapp) | Identificador da mensagem aceita pelo provedor |
 
 **Preparação e transmissão são etapas distintas.** A resposta `201` identifica o documento local. Antes de concluir a venda, confira o estado fiscal retornado pela transmissão ou pela consulta. Uma resposta HTTP bem-sucedida pode conter uma rejeição fiscal.
@@ -448,6 +449,63 @@ O DANFSe é gerado localmente pelo [gerador de PDF](app/NotaNacional/Support/Dan
 
 Para esses subitens, informe IBS/CBS, omita a tributação municipal e use `iss_retido=false`. A impressão especial omite o bloco de ISSQN. Para usar Arial e Microsoft Sans Serif, disponibilize `arial.json`, `arialbd.json`, `micross.json` e os arquivos de fontes associados, compatíveis com FPDF, em `storage/app/private/nfse/fonts`. Sem esses arquivos, o PDF usa Helvetica.
 
+<a id="encargos"></a>
+## Juros e multa por atraso
+
+O módulo de encargos separa o principal liquidado dos acréscimos recebidos e mantém o vínculo com a nota autorizada. Consulte o [contrato e os exemplos de integração](docs/API.md#encargos) e a [solicitação de implementação para o CronusMTV2.0](docs/cronusmtv2-encargos.md) ([PDF da versão inicial](output/pdf/cronusmtv2-encargos.pdf)).
+
+| Método e caminho | Uso |
+| --- | --- |
+| `POST /encargos` | Registrar uma baixa com uma ou várias notas e distribuir juros e multa por item |
+| `POST /encargos/lote` | Registrar até 100 recebimentos em uma transação |
+| `GET /encargos` | Consultar baixas por empresa, referência externa, documento, ambiente, situação e mês |
+| `GET /encargos/pendentes` | Listar ativos sem nota de débito vinculada |
+| `GET /encargos/resumo` | Consolidar os valores por empresa, mês do recebimento, ambiente e tipo de origem |
+| `GET /encargos/{encargo}` | Ver valores, rateio, nota vinculada e conciliação com a apuração local |
+| `POST /encargos/{encargo}/estornar` | Registrar o estorno financeiro com motivo |
+| `POST /encargos/{encargo}/renegociar` | Substituir uma baixa corrigida preservando a anterior |
+| `POST /nfes/{nfe}/nota-debito` | Preparar NF-e 55 de débito tipo 04 com a tributação confirmada de cada item |
+| `POST /nfses/{nfse}/nota-debito` | Retornar o bloqueio do leiaute nacional atual sem criar nova DPS |
+
+A [especificação de rateio](docs/rateio-encargos-nfe.md) ([PDF](output/pdf/rateio-encargos-nfe.pdf)) detalha o tratamento de frete, seguro, despesas, descontos, devoluções, pagamentos parciais e classificações diferentes na mesma NF-e. Para o exemplo de R$ 30,00, os itens recebem R$ 17,40, R$ 9,30 e R$ 3,30.
+
+Use o ID da venda para preparar e o ID do novo rascunho para transmitir. `GET /nfes?finalidade=venda` exclui ajustes de encargos. Use `finalidade=debito_encargo` para listar só os ajustes. O resultado sem filtro inclui ambos.
+
+A transmissão em produção depende de habilitação explícita e validação fiscal prévia. O suporte a NF-e de débito não se estende à NFC-e ou à NFS-e. Os testes locais de assinatura e schema não comprovam autorização da SEFAZ.
+
+<a id="tributos"></a>
+## Apuração assistida de IBS e CBS
+
+O [manual de consumo da IFW](docs/tributos.md) explica a instalação, o cadastro de credenciais da Receita, o agendamento, a importação de arquivos e os campos de resposta. Para começar sem acesso externo, use os [arquivos de demonstração em banco descartável](docs/tributos.md#exemplos). Consulte também o [guia de regras e integração](docs/creditos-ibs-cbs.md) e o [PDF](output/pdf/creditos-ibs-cbs.pdf).
+
+A CBS permite consulta assíncrona em homologação ou produção beta. O IBS recebe JSON ou ZIP do CGIBS em homologação. A empresa precisa estar cadastrada. Cada PUT ou POST usa a autenticação e a chave de idempotência da IFW. Os GETs de consulta leem a base local.
+
+| Método e caminho | Uso |
+| --- | --- |
+| `PUT /empresas/{empresa}/tributos/credenciais/cbs` | Salvar Client ID, Client Secret e identificação do consumidor por ambiente |
+| `GET /empresas/{empresa}/tributos/status` | Ver configuração e cota local da CBS sem consultar a Receita |
+| `POST /empresas/{empresa}/tributos/sincronizar` | Abrir uma coleta CBS. O corpo `{}` solicita créditos em homologação e retorna `202` com `data.id`. |
+| `GET /empresas/{empresa}/tributos/coletas` | Listar coletas |
+| `GET /empresas/{empresa}/tributos/coletas/{coleta}` | Ver situação, horários e erro do processamento |
+| `POST /empresas/{empresa}/tributos/coletas/{coleta}/atualizar` | Acompanhar o mesmo tíquete manualmente. O agendador também acompanha coletas abertas a cada minuto. |
+| `POST /empresas/{empresa}/tributos/importar` | Enviar arquivo CBS ou IBS por multipart |
+| `GET /empresas/{empresa}/tributos/saldos` | Totais separados por tributo e recurso |
+| `GET /empresas/{empresa}/tributos/creditos` | Posições de CBS e movimentos de crédito do IBS |
+| `GET /empresas/{empresa}/tributos/debitos` | Débitos da CBS e movimentos de débito do IBS |
+| `GET /empresas/{empresa}/tributos/pagamentos` | Composições de pagamentos CBS |
+| `GET /empresas/{empresa}/tributos/recolhimentos` | Recolhimentos como adquirente da CBS |
+| `GET /empresas/{empresa}/tributos/movimentos` | Lançamentos da conta corrente do IBS |
+| `GET /empresas/{empresa}/tributos/conciliacao` | Correspondência por chave com os documentos recebidos da empresa |
+
+Com as [funções do início rápido](#inicio) e uma coleta concluída, consulte os valores da seguinte forma.
+
+```bash
+ifw_consultar "empresas/$EMPRESA/tributos/saldos?tributo=cbs&competencia=2026-11" |
+  jq '.data.tributos.cbs | {saldo_credor_observado, cobertura, ultima_atualizacao}'
+```
+
+O filtro de competência usa o período de apuração da CBS ou o mês de lançamento do IBS. O saldo observado de IBS representa a variação dos arquivos importados no filtro. A cobertura é parcial, e a API não efetua pagamentos nem libera compensações. Informe `ambiente=producao_beta` explicitamente para consultar a CBS beta.
+
 <a id="whatsapp"></a>
 ## 8. WhatsApp via WuzAPI
 
@@ -624,6 +682,8 @@ Consulte [`.env.example`](.env.example), [configuração fiscal](config/fiscal.p
 | `NFSE_NACIONAL_TIMEOUT` e `NFSE_NACIONAL_CONNECT_TIMEOUT` | 30 e 10 segundos. Limites de 1 a 60 e 1 a 30, respectivamente. |
 | `NFSE_NACIONAL_RETRY` | 2, limitado a 0–2 para consultas. A emissão por POST não tem repetição automática de transporte. |
 | `NFSE_NACIONAL_NSU_MAX_PAGINAS` e `NFSE_NACIONAL_NSU_INTERVALO_MS` | 10 páginas por ciclo e 1.000 ms entre páginas |
+| `FISCAL_DEBITO_ENCARGOS_PRODUCAO` | `false` por padrão. Controla a transmissão de NF-e de débito de encargos em produção em toda a instalação. |
+| `CBS_HOSTS_DOWNLOAD` | Hosts adicionais de armazenamento autorizados para URLs assinadas da Receita, separados por vírgula. Deixe vazio se desnecessário. |
 | `WUZAPI_URL`, `WUZAPI_TOKEN`, `WUZAPI_TIMEOUT` | URL base, token de usuário e timeout de 30 segundos. Exigidos URL e token para usar o WhatsApp. |
 | `LOG_CHANNEL` e `LOG_LEVEL` | Mantenha logs e diagnósticos fiscais em acesso restrito. |
 
@@ -682,6 +742,7 @@ vendor/bin/phpunit
 vendor/bin/phpunit --filter nfce_conversion
 vendor/bin/phpunit --filter wuzapi
 vendor/bin/phpunit --filter nt009
+vendor/bin/phpunit tests/Feature/TributosApiTest.php
 vendor/bin/pint --dirty --format agent
 git diff --check
 ```

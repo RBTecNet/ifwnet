@@ -34,7 +34,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -840,5 +839,430 @@ class FiscalApiTest extends TestCase
         $this->postJson('/api/v1/catalogos/produtos', ['nome' => 'Item', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0, 'cst_csosn' => '400'], ['Idempotency-Key' => 'product-override-1'])->assertCreated();
         $p = Produto::first();
         $this->assertSame('400', CodigoTributarioIcms::doProduto($p, NfeNaturezaOperacao::first(), false));
+    }
+
+    private function vendaComEncargos(Cedente $empresa): Nfe
+    {
+        $cliente = Cliente::create(['project_id' => $this->project->id, 'razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste',
+            'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
+        $produto = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto Teste', 'codigo_interno' => 'P1', 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+        $id = $this->postJson('/api/v1/nfes', [
+            'empresa_id' => $empresa->id, 'cliente_id' => $cliente->id, 'natureza_operacao_id' => $this->naturezaId,
+            'itens' => [
+                ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 60],
+                ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => 40],
+            ],
+            'forma_pagamento' => '17',
+        ], ['Idempotency-Key' => 'encargos-venda'])->assertCreated()->json('data.id');
+        $venda = Nfe::findOrFail($id);
+        $venda->update(['status' => 'autorizada', 'chave_acesso' => '35261112345678000195550010000000011000000010', 'protocolo' => '123456789012345', 'numero' => 12]);
+
+        return $venda;
+    }
+
+    /** @return array<string, mixed> */
+    private function encargoPayload(Nfe|Nfse $nota): array
+    {
+        return [
+            'empresa_id' => $nota->cedente_id, 'tipo_documento' => $nota instanceof Nfe ? 'nfe' : 'nfse',
+            'documento_id' => $nota->id, 'recebimento_id' => 'REC-001', 'data_recebimento' => '2026-12-15',
+            'valor_original' => '100.00', 'valor_principal' => '40.00', 'valor_juros' => '1.01',
+            'valor_multa' => '2.00', 'valor_recebido' => '43.01',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function pedidoDebito(int $encargo): array
+    {
+        $tributacao = ['cst' => '000', 'c_class_trib' => '000001', 'ibs_uf' => '0.1000', 'ibs_mun' => '0.0000', 'cbs' => '0.9000'];
+
+        return ['encargo_id' => $encargo, 'confirmar_tributacao' => true,
+            'tributacao_itens' => [['item' => 1] + $tributacao, ['item' => 2] + $tributacao]];
+    }
+
+    public function test_encargos_fracionados_rateiam_centavos_e_preservam_idempotencia_e_historico(): void
+    {
+        $this->login();
+        $nota = $this->vendaComEncargos($this->company());
+        $dados = $this->encargoPayload($nota);
+        $url = '/api/v1/encargos';
+        $headers = ['Idempotency-Key' => 'baixa-001'];
+        $id = $this->postJson($url, $dados, $headers)->assertCreated()->assertJsonPath('data.valor_encargos', '3.01')
+            ->assertJsonPath('data.rateio.0.total', '1.81')->assertJsonPath('data.rateio.1.total', '1.20')->json('data.id');
+        $this->postJson($url, $dados, $headers)->assertHeader('Idempotency-Replayed', 'true');
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'outra-baixa'])->assertConflict();
+        $segunda = ['recebimento_id' => 'REC-002', 'valor_principal' => '60.00', 'valor_recebido' => '63.01'] + $dados;
+        $this->postJson($url, $segunda, ['Idempotency-Key' => 'baixa-002'])->assertCreated();
+        $this->postJson($url, ['recebimento_id' => 'EXCEDE'] + $dados, ['Idempotency-Key' => 'baixa-003'])
+            ->assertUnprocessable()->assertJsonValidationErrors('valor_principal');
+        $this->getJson("$url/resumo?competencia=2026-12")->assertOk()->assertJsonPath('data.0.valor_encargos', '6.02');
+        $this->getJson("$url/pendentes")->assertJsonCount(2, 'data');
+        $motivo = ['motivo' => 'Correção da baixa financeira'];
+        $this->postJson("$url/$id/renegociar", $motivo + ['novo' => $segunda], ['Idempotency-Key' => 'renega-erro'])->assertConflict();
+        $this->getJson("$url/$id")->assertJsonPath('data.situacao', 'ativo');
+        $novo = ['recebimento_id' => 'REC-003', 'valor_multa' => '0.00', 'valor_recebido' => '41.01'] + $dados;
+        $novoId = $this->postJson("$url/$id/renegociar", $motivo + ['novo' => $novo], ['Idempotency-Key' => 'renega-ok'])
+            ->assertCreated()->assertJsonPath('data.anterior_id', $id)->json('data.id');
+        $this->getJson("$url/$id")->assertJsonPath('data.situacao', 'renegociado');
+        $this->postJson("$url/$novoId/estornar", $motivo, ['Idempotency-Key' => 'estorno-baixa'])->assertOk()->assertJsonPath('data.situacao', 'estornado');
+        $this->getJson("$url/resumo")->assertJsonPath('data.0.valor_principal', '60.00');
+    }
+
+    public function test_encargos_de_outro_projeto_da_mesma_empresa_ficam_inacessiveis(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $venda = $this->vendaComEncargos($empresa);
+        $url = '/api/v1/encargos';
+        $dados = $this->encargoPayload($venda);
+        $id = $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-projeto'])->assertCreated()->json('data.id');
+        $outro = Project::create(['name' => 'Outro projeto', 'slug' => 'outro-projeto']);
+        $outro->cedentes()->attach($empresa);
+        $venda->update(['project_id' => $outro->id]);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson("$url/$id")->assertNotFound();
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-inacessivel'])->assertNotFound();
+        $this->postJson("$url/$id/estornar", ['motivo' => 'Correção da baixa financeira'], ['Idempotency-Key' => 'estorno-inacessivel'])->assertNotFound();
+        $this->postJson("/api/v1/nfes/$venda->id/nota-debito", $this->pedidoDebito($id), ['Idempotency-Key' => 'debito-inacessivel'])->assertNotFound();
+        $this->assertDatabaseHas('encargos', ['id' => $id, 'situacao' => 'ativo']);
+    }
+
+    public function test_encargos_lote_atomico_e_servico_sem_dps_de_debito(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $id = $this->postJson('/api/v1/nfses', $this->nfsePayload($empresa), ['Idempotency-Key' => 'nfse-origem'])->assertCreated()->json('data.id');
+        $nota = Nfse::findOrFail($id);
+        $dados = $this->encargoPayload($nota);
+        $url = '/api/v1/encargos';
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'sem-autorizacao'])->assertConflict();
+        $nota->update(['status' => 'autorizada', 'chave_acesso' => str_repeat('2', 50)]);
+        $this->postJson($url, ['valor_recebido' => 70] + $dados, ['Idempotency-Key' => 'soma-errada'])->assertUnprocessable();
+        $this->postJson("$url/lote", ['itens' => [$dados, $dados]], ['Idempotency-Key' => 'lote-duplicado'])->assertConflict();
+        $this->assertDatabaseCount('encargos', 0);
+        $encargo = $this->postJson("$url/lote", ['itens' => [$dados, ['recebimento_id' => 'REC-002'] + $dados]], ['Idempotency-Key' => 'lote-valido'])
+            ->assertCreated()->assertJsonCount(2, 'data')->json('data.0.id');
+        $this->postJson("/api/v1/nfses/$id/nota-debito", ['encargo_id' => $encargo], ['Idempotency-Key' => 'debito-servico'])
+            ->assertConflict()->assertJsonPath('codigo', 'NFSE_DEBITO_INDISPONIVEL');
+        $this->assertDatabaseCount('nfses', 1);
+        $this->getJson("$url/pendentes")->assertJsonCount(2, 'data');
+        Http::assertNothingSent();
+    }
+
+    public function test_encargos_nfe_debito_04_assinada_referencia_cada_item_sem_repetir_principal(): void
+    {
+        $this->login();
+        $venda = $this->vendaComEncargos($this->company());
+        $id = $this->postJson('/api/v1/encargos', $this->encargoPayload($venda), ['Idempotency-Key' => 'encargo-nfe'])->assertCreated()->json('data.id');
+        $url = "/api/v1/nfes/$venda->id/nota-debito";
+        $this->postJson($url, ['encargo_id' => $id, 'confirmar_tributacao' => true], ['Idempotency-Key' => 'sem-codigos'])
+            ->assertUnprocessable()->assertJsonValidationErrors('tributacao_itens');
+        $debito = $this->postJson($url, $this->pedidoDebito($id), ['Idempotency-Key' => 'debito-04'])->assertCreated()
+            ->assertJsonPath('data.valor_total', '3.01')->assertJsonPath('data.numero', null)->json('data.id');
+        $this->postJson($url, $this->pedidoDebito($id), ['Idempotency-Key' => 'debito-duplicado'])->assertConflict();
+        $this->getJson('/api/v1/encargos/pendentes')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/nfes?finalidade=venda')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $venda->id);
+        $this->getJson('/api/v1/nfes?finalidade=debito_encargo')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $debito);
+        $gateway = app(SpedNfeGateway::class);
+        $fake = \Mockery::mock(NfeGatewayContract::class);
+        $fake->shouldReceive('assinar')->once()->andReturnUsing($gateway->assinar(...));
+        $fake->shouldReceive('transmitir')->once()->andReturnUsing(function (Cedente $empresa, string $xml) use ($venda): RespostaSefaz {
+            $this->assertStringContainsString('<finNFe>6</finNFe><tpNFDebito>04</tpNFDebito>', $xml);
+            $this->assertStringContainsString('<dhEmi>2026-12-15T', $xml);
+            $this->assertStringContainsString('<vNFTot>3.01</vNFTot>', $xml);
+            $this->assertStringContainsString('<vBCIBSCBS>3.01</vBCIBSCBS>', $xml);
+            $this->assertStringContainsString('<Signature', $xml);
+            $this->assertSame(2, substr_count($xml, '<DFeReferenciado>'));
+            $this->assertStringContainsString('<chaveAcesso>'.$venda->chave_acesso.'</chaveAcesso><nItem>2</nItem>', $xml);
+            foreach (['<ICMS>', '<PIS>', '<COFINS>', '<NFref>', '<vProd>100.00</vProd>'] as $tag) {
+                $this->assertStringNotContainsString($tag, $xml);
+            }
+
+            return new RespostaSefaz('100', 'Autorizada', '123456789012345', str_repeat('3', 44), xmlProtocolado: $xml);
+        });
+        $this->app->instance(NfeGatewayContract::class, $fake);
+        $this->postJson("/api/v1/nfes/$debito/transmitir", [], ['Idempotency-Key' => 'transmitir-debito'])->assertOk();
+        $this->getJson("/api/v1/encargos/$id")->assertJsonPath('data.status_nota', 'autorizada')
+            ->assertJsonPath('data.conciliacao.cbs.esperado', '0.03')->assertJsonPath('data.conciliacao.cbs.observado', null);
+        DB::table('tributo_coletas')->insert(['id' => 42, 'cedente_id' => $venda->cedente_id, 'raiz' => '12345678',
+            'ambiente' => 'homologacao', 'tributo' => 'cbs', 'recurso' => 'debitos', 'fonte' => 'arquivo', 'status' => 'concluida']);
+        DB::table('tributo_registros')->insert(['coleta_id' => 42, 'cedente_id' => $venda->cedente_id, 'raiz' => '12345678',
+            'ambiente' => 'homologacao', 'tributo' => 'cbs', 'recurso' => 'debitos', 'competencia' => '2026-12',
+            'identidade' => str_repeat('1', 64), 'chave' => str_repeat('3', 44), 'atualizacao' => '2026-12-15T16:00:00Z',
+            'detalhes' => '{}', 'credito' => false, 'debito' => true, 'valores' => json_encode(['apurado' => '0.04'])]);
+        $this->getJson("/api/v1/encargos/$id")->assertJsonPath('data.conciliacao.cbs.diferenca', '0.01');
+        $this->get("/api/v1/nfes/$debito/danfe")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        Http::fake(['https://wuz.test/chat/send/document' => Http::response(['success' => true, 'data' => ['Id' => 'MSG-DEBITO']])]);
+        config(['services.wuzapi.url' => 'https://wuz.test', 'services.wuzapi.token' => 'teste']);
+        $this->postJson("/api/v1/nfes/$debito/whatsapp", ['telefone' => '5511999999999', 'formato' => 'xml'], ['Idempotency-Key' => 'envio-debito-wuz'])
+            ->assertOk()->assertJsonPath('data.id', 'MSG-DEBITO');
+        $this->postJson("/api/v1/encargos/$id/estornar", ['motivo' => 'Ajuste solicitado no financeiro'], ['Idempotency-Key' => 'estorno-autorizado'])->assertConflict();
+    }
+
+    public function test_encargos_leem_xml_original_rateiam_item_selecionado_e_bloqueiam_envio_estornado(): void
+    {
+        $this->login();
+        $venda = $this->vendaComEncargos($this->company());
+        $this->travelTo(now()->setDate(2027, 3, 12));
+        $xml = '<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe'.$venda->chave_acesso.'">
+            <emit><CNPJ>12345678000195</CNPJ></emit><dest><CPF>12345678901</CPF></dest>
+            <det nItem="2"><imposto><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib>
+            <gIBSCBS><gIBSUF><pIBSUF>0.1000</pIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun></gIBSMun>
+            <gCBS><pCBS>10.0000</pCBS></gCBS></gIBSCBS></IBSCBS></imposto></det></infNFe></NFe>';
+        Storage::disk('local')->put('origem.xml', $xml);
+        $venda->update(['xml_path' => 'origem.xml']);
+        $dados = ['itens_origem' => [2], 'data_recebimento' => '2027-03-10', 'valor_juros' => '9.01',
+            'valor_recebido' => '51.01'] + $this->encargoPayload($venda);
+        $id = $this->postJson('/api/v1/encargos', $dados, ['Idempotency-Key' => 'encargo-xml'])->assertCreated()->json('data.id');
+        $url = "/api/v1/nfes/$venda->id/nota-debito";
+        $this->postJson($url, $this->pedidoDebito($id), ['Idempotency-Key' => 'tentativa-sobrescrever'])->assertUnprocessable();
+        $nota = $this->postJson($url, ['encargo_id' => $id, 'confirmar_tributacao' => true], ['Idempotency-Key' => 'debito-xml'])
+            ->assertCreated()->assertJsonPath('data.dados_debito.itens.0.fonte', 'xml')
+            ->assertJsonPath('data.valor_total', '11.01')->assertJsonPath('data.valor_produtos', '10.00')->json('data.id');
+        $rascunho = Nfe::findOrFail($nota);
+        $rascunho->numero = 13;
+        $xml = app(PrepararNfeAction::class)->execute($rascunho);
+        $this->assertStringContainsString('<nItem>2</nItem>', $xml);
+        $this->assertStringContainsString('<vItem>11.01</vItem>', $xml);
+        $this->assertStringContainsString('<vNFTot>11.01</vNFTot>', $xml);
+        $this->postJson("/api/v1/encargos/$id/estornar", ['motivo' => 'Baixa financeira desfeita pelo operador'], ['Idempotency-Key' => 'estornar-rascunho'])->assertOk();
+        $this->postJson("/api/v1/nfes/$nota/transmitir", [], ['Idempotency-Key' => 'transmitir-estornado'])->assertConflict();
+        $this->assertNull($rascunho->fresh()->numero);
+    }
+
+    public function test_encargos_bloqueiam_transmissao_em_producao_sem_habilitacao(): void
+    {
+        $this->login();
+        config(['fiscal.debito_encargos_producao' => false]);
+        $venda = $this->vendaComEncargos($this->company());
+        $venda->update(['ambiente' => 'producao']);
+        $id = $this->postJson('/api/v1/encargos', $this->encargoPayload($venda), ['Idempotency-Key' => 'baixa-producao'])->assertCreated()->json('data.id');
+        $nota = $this->postJson("/api/v1/nfes/$venda->id/nota-debito", $this->pedidoDebito($id), ['Idempotency-Key' => 'debito-producao'])->assertCreated()->json('data.id');
+        $this->putJson("/api/v1/nfes/$nota", [], ['Idempotency-Key' => 'alterar-debito'])->assertConflict();
+        $this->postJson("/api/v1/nfes/$nota/transmitir", [], ['Idempotency-Key' => 'enviar-debito'])->assertConflict();
+        config(['fiscal.debito_encargos_producao' => true]);
+        $venda->cedente->configuracaoNfe->update(['ambiente_nfe' => 'producao']);
+        $this->postJson("/api/v1/nfes/$nota/transmitir", [], ['Idempotency-Key' => 'debito-sem-xml'])->assertConflict();
+        $this->assertDatabaseHas('nfes', ['id' => $nota, 'numero' => null, 'status' => 'rascunho']);
+    }
+
+    /** @return array<string, mixed> */
+    private function vendaComDespesas(Cedente $empresa): array
+    {
+        $cliente = Cliente::create(['project_id' => $this->project->id, 'razao_social' => 'Cliente', 'cpf' => '12345678901', 'logradouro' => 'Rua Teste',
+            'numero' => '1', 'bairro' => 'Centro', 'cidade' => 'São Paulo', 'uf' => 'SP', 'cep' => '01001000', 'codigo_municipio' => '3550308']);
+        $itens = [];
+        foreach ([600, 300, 100] as $ordem => $valor) {
+            $produto = Produto::create(['project_id' => $this->project->id, 'nome' => 'Produto '.$ordem, 'codigo_interno' => 'P'.$ordem, 'ncm' => '84713012', 'unidade' => 'UN', 'origem' => 0]);
+            $itens[] = ['produto_id' => $produto->id, 'quantidade' => 1, 'valor_unitario' => $valor, 'desconto' => $ordem === 0 ? 100 : 0];
+        }
+
+        return ['empresa_id' => $empresa->id, 'cliente_id' => $cliente->id, 'natureza_operacao_id' => $this->naturezaId,
+            'itens' => $itens, 'forma_pagamento' => '17', 'valor_frete' => '100.00', 'modalidade_frete' => 0];
+    }
+
+    public function test_rateio_frete_individual_com_desconto_e_tributacao_mista_no_xml_assinado(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $dados = $this->vendaComDespesas($empresa);
+        foreach ([80, 10, 10] as $i => $frete) {
+            $dados['itens'][$i]['valor_frete'] = $frete;
+        }
+        $id = $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'venda-frete-itens'])->assertCreated()
+            ->assertJsonPath('data.valor_total', '1000.00')->json('data.id');
+        $venda = Nfe::findOrFail($id);
+        $venda->update(['numero' => 1, 'transmitida_em' => '2026-11-01 12:00:00']);
+        $xml = app(PrepararNfeAction::class)->execute($venda);
+        $this->assertStringContainsString('<vFrete>80.00</vFrete>', $xml);
+        $this->assertSame(2, substr_count($xml, '<vFrete>10.00</vFrete>'));
+        $this->assertStringContainsString('<vFrete>100.00</vFrete>', $xml);
+        $dom = new \DOMDocument;
+        $dom->loadXML($xml);
+        $chave = substr($dom->getElementsByTagName('infNFe')->item(0)->getAttribute('Id'), 3);
+        $venda->update(['status' => 'autorizada', 'chave_acesso' => $chave, 'xml_path' => 'venda.xml']);
+        Storage::disk('local')->put('venda.xml', $xml);
+        $baixa = ['valor_original' => '1000.00', 'valor_principal' => '1000.00', 'valor_multa' => '20.00', 'valor_juros' => '10.00', 'valor_recebido' => '1030.00'] + $this->encargoPayload($venda);
+        $encargo = $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'baixa-mista'])->assertCreated()
+            ->assertJsonPath('data.rateio.0.total', '17.40')->assertJsonPath('data.rateio.1.total', '9.30')
+            ->assertJsonPath('data.rateio.2.total', '3.30')->json('data.id');
+
+        $pedido = $this->pedidoDebito($encargo);
+        $taxa = $pedido['tributacao_itens'][0];
+        $pedido['tributacao_itens'][1] = ['item' => 2, 'cst' => '200', 'c_class_trib' => '200030'] + $taxa;
+        $pedido['tributacao_itens'][2] = ['item' => 3, 'cst' => '200', 'c_class_trib' => '200003'] + $taxa;
+        $debito = $this->postJson("/api/v1/nfes/$id/nota-debito", $pedido, ['Idempotency-Key' => 'debito-misto'])->assertCreated()
+            ->assertJsonPath('data.dados_debito.itens.1.efetivas.cbs', '0.3600')
+            ->assertJsonPath('data.dados_debito.itens.2.cbs', '0.00')->json('data.id');
+        $nota = Nfe::findOrFail($debito);
+        $nota->numero = 2;
+        $assinado = app(SpedNfeGateway::class)->assinar($nota->emitenteFiscal(), app(PrepararNfeAction::class)->execute($nota));
+        $this->assertStringContainsString('<pRedAliq>60.0000</pRedAliq>', $assinado);
+        $this->assertStringContainsString('<pRedAliq>100.0000</pRedAliq>', $assinado);
+        $this->assertStringContainsString('<vNFTot>30.00</vNFTot>', $assinado);
+        $this->assertSame(3, substr_count($assinado, '<DFeReferenciado>'));
+        $this->assertStringNotContainsString('<vFrete>100.00</vFrete>', $assinado);
+    }
+
+    public function test_rateio_global_fecha_seguro_frete_e_outras_despesas_e_recusa_divergencia(): void
+    {
+        $this->login();
+        $dados = $this->vendaComDespesas($this->company());
+        $dados['itens'][1]['valor_frete'] = '10.00';
+        $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'frete-invalido'])->assertUnprocessable()->assertJsonValidationErrors('valor_frete');
+        unset($dados['itens'][1]['valor_frete']);
+        $dados['valor_seguro'] = '9.00';
+        $dados['itens'][2]['outras_despesas'] = '3.00';
+        $id = $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'frete-calculado'])->assertCreated()
+            ->assertJsonPath('data.itens.0.valor_frete', '55.56')->assertJsonPath('data.itens.1.valor_frete', '33.33')
+            ->assertJsonPath('data.itens.2.valor_frete', '11.11')->assertJsonPath('data.valor_total', '1012.00')
+            ->assertJsonPath('data.itens.2.valor_seguro', '1.00')->assertJsonPath('data.outras_despesas', '3.00')->json('data.id');
+        $nota = Nfe::findOrFail($id);
+        $nota->numero = 1;
+        $xml = app(SpedNfeGateway::class)->assinar($nota->emitenteFiscal(), app(PrepararNfeAction::class)->execute($nota));
+        $this->assertSame(2, substr_count($xml, '<vOutro>3.00</vOutro>'));
+        $this->assertStringContainsString('<vSeg>9.00</vSeg>', $xml);
+        $this->assertStringContainsString('<vNF>1012.00</vNF>', $xml);
+    }
+
+    public function test_rateio_impede_transmissao_de_rascunho_com_frete_sem_detalhamento_antes_da_numeracao(): void
+    {
+        $this->login();
+        $dados = $this->vendaComDespesas($this->company());
+        $id = $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'frete-antigo'])->assertCreated()->json('data.id');
+        Nfe::findOrFail($id)->itens()->update(['valor_frete' => 0]);
+        $this->postJson("/api/v1/nfes/$id/transmitir", [], ['Idempotency-Key' => 'frete-antigo-envio'])->assertUnprocessable();
+        $this->assertDatabaseHas('nfes', ['id' => $id, 'numero' => null, 'status' => 'rascunho']);
+        $this->putJson("/api/v1/nfes/$id", $dados, ['Idempotency-Key' => 'frete-recalcular'])->assertSuccessful();
+        $this->assertSame('55.56', Nfe::findOrFail($id)->itens->first()->valor_frete);
+    }
+
+    public function test_rateio_de_juros_isolados_apos_quitacao_do_principal(): void
+    {
+        $this->login();
+        $venda = $this->vendaComEncargos($this->company());
+        $baixa = ['valor_principal' => '100.00', 'valor_recebido' => '103.01'] + $this->encargoPayload($venda);
+        $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'baixa-total'])->assertCreated();
+        $juros = ['recebimento_id' => 'extra', 'valor_principal' => '0.00', 'valor_recebido' => '1.01', 'valor_multa' => '0.00'] + $baixa;
+        $this->postJson('/api/v1/encargos', $juros, ['Idempotency-Key' => 'juros-avulsos'])->assertCreated()
+            ->assertJsonPath('data.rateio.0.total', '0.61')->assertJsonPath('data.rateio.1.total', '0.40');
+    }
+
+    public function test_rateio_multiplas_notas_e_atomico_repetivel_e_separa_as_origens(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $venda = $this->vendaComEncargos($empresa);
+        $id = $this->postJson('/api/v1/nfses', $this->nfsePayload($empresa), ['Idempotency-Key' => 'servico-baixa'])->assertCreated()->json('data.id');
+        $servico = Nfse::findOrFail($id);
+        $servico->update(['status' => 'autorizada', 'chave_acesso' => str_repeat('2', 50), 'ambiente' => 'producao']);
+        $dados = ['empresa_id' => $empresa->id, 'recebimento_id' => 'PAG-020', 'data_recebimento' => '2026-12-12', 'valor_principal' => '100.00',
+            'valor_recebido' => '103.00', 'valor_multa' => 2, 'valor_juros' => 1,
+            'documentos' => [['tipo' => 'nfe', 'documento_id' => $venda->id, 'valor_principal' => 70], ['tipo' => 'nfse', 'documento_id' => $id, 'valor_principal' => 30]]];
+        $url = '/api/v1/encargos';
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-ambiente'])->assertUnprocessable();
+        $this->assertDatabaseCount('encargos', 0);
+        $servico->update(['ambiente' => 'homologacao']);
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-agrupada'])->assertCreated()
+            ->assertJsonPath('data.0.valor_encargos', '2.10')->assertJsonPath('data.1.valor_encargos', '0.90')
+            ->assertJsonPath('data.1.recebimento_grupo', 'PAG-020');
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-agrupada'])->assertHeader('Idempotency-Replayed', 'true');
+        $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-nova-chave'])->assertConflict();
+        $this->getJson($url.'?recebimento_id=PAG-020')->assertJsonCount(2, 'data');
+
+        $dados['recebimento_id'] = 'PAG-021';
+        $dados['valor_principal'] = '20.00';
+        $dados['valor_juros'] = '0.01';
+        $dados['valor_multa'] = '0.00';
+        $dados['valor_recebido'] = '20.01';
+        $dados['documentos'][0]['valor_principal'] = 10;
+        $dados['documentos'][1]['valor_principal'] = 10;
+        $parte = $this->postJson($url, $dados, ['Idempotency-Key' => 'baixa-centavo'])->assertCreated()
+            ->assertJsonPath('data.0.valor_encargos', '0.01')->assertJsonPath('data.1.valor_encargos', '0.00')
+            ->assertJsonPath('data.1.valor_principal', '10.00')->json('data.0.id');
+        $this->getJson($url.'/pendentes?recebimento_id=PAG-021')->assertJsonCount(1, 'data');
+        $this->getJson($url.'/resumo?recebimento_id=PAG-021&tipo_documento=nfse')
+            ->assertJsonPath('data.0.sem_nota_debito', 0)->assertJsonPath('data.0.valor_principal', '10.00');
+        $pedido = $this->pedidoDebito($parte);
+        $pedido['tributacao_itens'] = [[
+            'cst' => '510', 'c_class_trib' => '510001',
+            'diferimento' => ['ibs_uf' => '50.00', 'ibs_mun' => '50.00', 'cbs' => '50.00'],
+        ] + $pedido['tributacao_itens'][0]];
+        $this->postJson("/api/v1/nfes/$venda->id/nota-debito", $pedido, ['Idempotency-Key' => 'debito-centavo'])
+            ->assertCreated()->assertJsonCount(1, 'data.itens')->assertJsonPath('data.valor_total', '0.01');
+    }
+
+    public function test_rateio_respeita_devolucao_parcial_saldos_e_principais_anteriores(): void
+    {
+        $this->login();
+        $empresa = $this->company();
+        $dados = $this->vendaComDespesas($empresa);
+        unset($dados['valor_frete']);
+        $id = $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'origem-devolucao'])->assertCreated()->json('data.id');
+        $venda = Nfe::findOrFail($id);
+        $venda->update(['status' => 'autorizada', 'chave_acesso' => '35261112345678000195550010000000011000000010']);
+        $dados['chave_referenciada'] = $venda->chave_acesso;
+        $dados['itens'][0]['quantidade'] = 0.5;
+        $dados['itens'][0]['desconto'] = 50;
+        unset($dados['itens'][1]);
+        $dados['itens'] = array_values($dados['itens']);
+        $devolucao = $this->postJson('/api/v1/nfes', $dados, ['Idempotency-Key' => 'registra-devolucao'])->assertCreated()->json('data.id');
+        Nfe::findOrFail($devolucao)->update(['status' => 'autorizada', 'chave_acesso' => str_repeat('3', 44)]);
+        $baixa = ['valor_original' => '900.00', 'valor_principal' => '110.00', 'valor_multa' => '11.00', 'valor_juros' => '0', 'valor_recebido' => '121.00'] + $this->encargoPayload($venda);
+        $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'baixa-devolucao'])->assertCreated()
+            ->assertJsonCount(2, 'data.rateio')->assertJsonPath('data.rateio.0.peso', '250.00')
+            ->assertJsonPath('data.rateio.0.total', '5.00')->assertJsonPath('data.rateio.1.total', '6.00');
+        $baixa['recebimento_id'] = 'parcela-2';
+        $baixa['saldos_itens'] = [['item' => 1, 'valor' => '201.00']];
+        $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'saldo-excedente'])->assertUnprocessable();
+        $baixa['saldos_itens'] = [['item' => 1, 'valor' => '100.00'], ['item' => 2, 'valor' => '120.00']];
+        $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'saldo-correto'])->assertCreated()
+            ->assertJsonPath('data.rateio.0.principal', '50.00')->assertJsonPath('data.rateio.1.principal', '60.00');
+    }
+
+    public function test_rateio_preserva_vitem_do_xml_e_calcula_diferimento_com_reducao_sem_tributar_item_imune(): void
+    {
+        $this->login();
+        $venda = $this->vendaComEncargos($this->company());
+        $grupo = '';
+        foreach (['IBSUF' => '0.1000', 'IBSMun' => '0.0000', 'CBS' => '0.9000'] as $tag => $aliquota) {
+            $efetiva = number_format((float) $aliquota * 0.4, 4, '.', '');
+            $grupo .= "<g$tag><p$tag>$aliquota</p$tag><gDif><pDif>50.0000</pDif></gDif><gRed><pRedAliq>60.0000</pRedAliq><pAliqEfet>$efetiva</pAliqEfet></gRed></g$tag>";
+        }
+        $xml = '<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe'.$venda->chave_acesso.'">
+            <emit><CNPJ>12345678000195</CNPJ></emit><dest><CPF>12345678901</CPF></dest>
+            <det nItem="1"><imposto><IBSCBS><CST>515</CST><cClassTrib>515001</cClassTrib><gIBSCBS>'.$grupo.'</gIBSCBS></IBSCBS></imposto><vItem>80.00</vItem></det>
+            <det nItem="2"><imposto><IBSCBS><CST>410</CST><cClassTrib>410004</cClassTrib></IBSCBS></imposto><vItem>20.00</vItem></det></infNFe></NFe>';
+        Storage::disk('local')->put('mista.xml', $xml);
+        $venda->update(['xml_path' => 'mista.xml']);
+        $baixa = ['valor_juros' => '10.00', 'valor_multa' => '0.00', 'valor_recebido' => '50.00'] + $this->encargoPayload($venda);
+        $id = $this->postJson('/api/v1/encargos', $baixa, ['Idempotency-Key' => 'baixa-xml-misto'])->assertCreated()
+            ->assertJsonPath('data.rateio.0.total', '8.00')->assertJsonPath('data.rateio.1.total', '2.00')->json('data.id');
+        $notaId = $this->postJson("/api/v1/nfes/$venda->id/nota-debito", ['encargo_id' => $id, 'confirmar_tributacao' => true], ['Idempotency-Key' => 'ajuste-diferido'])
+            ->assertCreated()->assertJsonPath('data.dados_debito.itens.0.diferidos.cbs', '0.01')
+            ->assertJsonPath('data.dados_debito.itens.0.cbs', '0.02')->assertJsonPath('data.dados_debito.itens.1.cbs', '0.00')->json('data.id');
+        $nota = Nfe::findOrFail($notaId);
+        $nota->numero = 31;
+        $assinado = app(SpedNfeGateway::class)->assinar($nota->emitenteFiscal(), app(PrepararNfeAction::class)->execute($nota));
+        $this->assertStringContainsString('<pDif>50.0000</pDif>', $assinado);
+        $this->assertStringContainsString('<CST>410</CST><cClassTrib>410004</cClassTrib></IBSCBS>', $assinado);
+        $this->assertStringContainsString('<vBCIBSCBS>8.00</vBCIBSCBS>', $assinado);
+        $this->assertStringContainsString('<vNFTot>10.00</vNFTot>', $assinado);
+    }
+
+    public function test_rateio_nao_prepara_debito_parcial_para_classe_incompativel_ou_monofasica(): void
+    {
+        $this->login();
+        $venda = $this->vendaComEncargos($this->company());
+        $id = $this->postJson('/api/v1/encargos', $this->encargoPayload($venda), ['Idempotency-Key' => 'baixa-restrita'])->assertCreated()->json('data.id');
+        $pedido = $this->pedidoDebito($id);
+        foreach (['620001' => '620', '200030' => '000', '400001' => '400', '510001' => '510'] as $classe => $cst) {
+            $pedido['tributacao_itens'][1]['cst'] = $cst;
+            $pedido['tributacao_itens'][1]['c_class_trib'] = (string) $classe;
+            $this->postJson("/api/v1/nfes/$venda->id/nota-debito", $pedido, ['Idempotency-Key' => 'classe-'.$classe])
+                ->assertUnprocessable()->assertJsonValidationErrors('tributacao_itens');
+        }
+        $this->assertDatabaseCount('nfes', 1);
+        $this->getJson('/api/v1/encargos/pendentes')->assertJsonCount(1, 'data');
     }
 }

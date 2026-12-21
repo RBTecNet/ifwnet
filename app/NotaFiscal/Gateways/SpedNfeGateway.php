@@ -319,7 +319,7 @@ class SpedNfeGateway implements NfeGatewayContract
             'cnpj' => preg_replace('/\D/', '', (string) $cedente->cnpj),
             'ie' => preg_replace('/\D/', '', (string) $cedente->ie),
             'siglaUF' => strtoupper(trim((string) $cedente->uf)),
-            'schemes' => $cedente->modeloNfe === 65 ? 'PL_010g' : 'PL_009_V4',
+            'schemes' => ($cedente->modeloNfe === 65 || $cedente->debitoEncargo) ? 'PL_010g' : 'PL_009_V4',
             'versao' => '4.00',
             'tokenIBPT' => '',
             'CSC' => '',

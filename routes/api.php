@@ -3,11 +3,13 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\EncargoController;
 use App\Http\Controllers\FiscalTablesController;
 use App\Http\Controllers\NfeController;
 use App\Http\Controllers\NfseController;
 use App\Http\Controllers\NsuController;
 use App\Http\Controllers\OperationController;
+use App\Http\Controllers\TributoController;
 use App\Http\Controllers\WhatsAppController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,24 @@ Route::prefix('v1')->group(function () {
         Route::get('tabelas-fiscais/{tabela}', [FiscalTablesController::class, 'show']);
         Route::get('whatsapp/status', [WhatsAppController::class, 'status']);
         Route::get('whatsapp/qr', [WhatsAppController::class, 'qr']);
+        Route::prefix('empresas/{empresa}/tributos')->controller(TributoController::class)->group(function () {
+            Route::get('status', 'status');
+            Route::get('coletas', 'coletas');
+            Route::get('coletas/{coleta}', 'coleta')->whereNumber('coleta');
+            foreach (['creditos', 'debitos', 'pagamentos', 'recolhimentos', 'movimentos', 'saldos', 'conciliacao'] as $recurso) {
+                Route::get($recurso, 'consultar')->defaults('recurso', $recurso);
+            }
+            Route::middleware('fiscal.operation')->group(function () {
+                Route::put('credenciais/cbs', 'configurar');
+                Route::post('sincronizar', 'sincronizar');
+                Route::post('coletas/{coleta}/atualizar', 'atualizar')->whereNumber('coleta');
+                Route::post('importar', 'importar');
+            });
+        });
+        Route::get('encargos', [EncargoController::class, 'index']);
+        Route::get('encargos/pendentes', [EncargoController::class, 'index'])->defaults('pendentes', true);
+        Route::get('encargos/resumo', [EncargoController::class, 'resumo']);
+        Route::get('encargos/{encargo}', [EncargoController::class, 'show'])->whereNumber('encargo');
         Route::get('operacoes', [OperationController::class, 'index']);
         Route::get('catalogos/{catalog}', [CatalogController::class, 'index']);
         Route::get('catalogos/{catalog}/{id}', [CatalogController::class, 'show']);
@@ -45,6 +65,12 @@ Route::prefix('v1')->group(function () {
             Route::post('whatsapp/mensagens', [WhatsAppController::class, 'mensagem']);
             Route::post('nfes/{nfe}/whatsapp', [WhatsAppController::class, 'nfe']);
             Route::post('nfses/{nfse}/whatsapp', [WhatsAppController::class, 'nfse']);
+            Route::post('encargos', [EncargoController::class, 'store']);
+            Route::post('encargos/lote', [EncargoController::class, 'lote']);
+            Route::post('encargos/{encargo}/estornar', [EncargoController::class, 'estornar'])->whereNumber('encargo');
+            Route::post('encargos/{encargo}/renegociar', [EncargoController::class, 'renegociar'])->whereNumber('encargo');
+            Route::post('nfes/{nfe}/nota-debito', [EncargoController::class, 'debitoNfe']);
+            Route::post('nfses/{nfse}/nota-debito', [EncargoController::class, 'debitoNfse']);
             Route::post('lotes', [BatchController::class, 'store']);
             Route::post('catalogos/{catalog}', [CatalogController::class, 'save']);
             Route::put('catalogos/{catalog}/{id}', [CatalogController::class, 'save']);

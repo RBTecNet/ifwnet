@@ -8,6 +8,8 @@ use App\NotaFiscal\Contracts\NfeGatewayContract;
 use App\NotaFiscal\DTO\RespostaSefaz;
 use App\NotaFiscal\Exceptions\NfeNaoEditavelException;
 use App\NotaFiscal\Services\NfeXmlStorage;
+use App\NotaFiscal\Support\ComposicaoNfe;
+use App\Services\Fiscal\RateioFinanceiro;
 use App\Services\Fiscal\SequenciaNfeService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +34,7 @@ class TransmitirNfeAction
         private readonly SequenciaNfeService $sequencia,
         private readonly NfeXmlStorage $armazenamento,
         private readonly AtualizarCodigosIcmsNfeAction $atualizarCodigos,
+        private readonly PrepararDebitoEncargoAction $debito,
     ) {}
 
     public function execute(Nfe $nfe): Nfe
@@ -45,6 +48,15 @@ class TransmitirNfeAction
             $nota = Nfe::query()->lockForUpdate()->findOrFail($nfe->id);
             if (! $nota->status->isEditavel()) {
                 throw new NfeNaoEditavelException('Esta nota não pode ser enviada no estado atual.');
+            }
+            if ($nota->encargo_id !== null) {
+                $this->debito->validarTransmissao($nota);
+            } elseif (! $nota->xml_path && $nota->modelo === 55) {
+                foreach (ComposicaoNfe::DESPESAS as $campo => $tag) {
+                    $soma = $nota->itens->sum(fn ($item): int => RateioFinanceiro::centavos($item->$campo ?? 0));
+                    abort_if($soma !== RateioFinanceiro::centavos($nota->$campo ?? 0), 422,
+                        "O total de {$tag} diverge dos itens. Atualize o rascunho para recalcular despesas e impostos.");
+                }
             }
             $this->reservarNumero($nota);
             $nota->update([
@@ -60,7 +72,9 @@ class TransmitirNfeAction
         $xmlAssinado = $this->armazenamento->ler($nfe->xml_path);
         if ($xmlAssinado === null) {
             try {
-                $this->atualizarCodigos->execute($nfe);
+                if ($nfe->encargo_id === null) {
+                    $this->atualizarCodigos->execute($nfe);
+                }
                 $xml = $this->preparar->execute($nfe->fresh(['cedente.fiscal', 'cliente', 'naturezaOperacao', 'itens', 'pagamentos', 'parcelas']));
                 $xmlAssinado = $this->gateway->assinar($cedente, $xml);
             } catch (\Throwable $e) {

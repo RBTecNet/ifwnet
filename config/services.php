@@ -14,6 +14,13 @@ return [
     |
     */
 
+    'apuracao_cbs' => [
+        'token' => 'https://api.receitafederal.gov.br/token',
+        'homologacao' => 'https://api.receitafederal.gov.br/prr-apuracao-cbs/v2',
+        'producao_beta' => 'https://api.receitafederal.gov.br/apuracao-cbs/v2',
+        'hosts_download' => array_filter(array_map('trim', explode(',', (string) env('CBS_HOSTS_DOWNLOAD', '')))),
+    ],
+
     'wuzapi' => [
         'url' => env('WUZAPI_URL'),
         'token' => env('WUZAPI_TOKEN'),

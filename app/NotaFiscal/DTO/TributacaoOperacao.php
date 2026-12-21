@@ -24,7 +24,7 @@ readonly class TributacaoOperacao
     public function valorProdutos(): float
     {
         return round(array_sum(array_map(
-            fn (TributacaoItem $item) => $item->quantidade * $item->valorUnitario,
+            fn (TributacaoItem $item) => round($item->quantidade * $item->valorUnitario, 2),
             $this->itens,
         )), 2);
     }

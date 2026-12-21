@@ -342,6 +342,123 @@ Para substituir, acrescente `"substituicao":{"codigo_motivo":"99","motivo":"Desc
 
 Estados: `pendente`, `processando`, `autorizada`, `rejeitada`, `cancelada`, `substituida`. Erros HTTP 400/422 da transmissão são interpretados e preservados como rejeição fiscal. Outras falhas não autorizam reemissão automática. A aplicação não oferece provedores municipais fora do padrão Nacional nem adaptações adicionais não existentes no motor extraído.
 
+<a id="encargos"></a>
+## Encargos de mora e NF-e de débito
+
+Todos os caminhos usam a base `/api/v1`. Autentique com Bearer da IFW e use `Idempotency-Key` em cada POST. A [solicitação de integração do CronusMTV2.0](cronusmtv2-encargos.md) detalha o tratamento de recebimentos no ERP.
+
+### Registrar uma baixa
+
+Envie `POST /encargos` somente depois de identificar o recebimento efetivo. No exemplo, uma parcela de R$ 100,00 teve R$ 40,00 de principal quitados. Os R$ 3,01 restantes do pagamento são encargos.
+
+```json
+{
+  "empresa_id": 1,
+  "tipo_documento": "nfe",
+  "documento_id": 125,
+  "recebimento_id": "REC-2026-001",
+  "data_recebimento": "2026-12-15",
+  "valor_original": "100.00",
+  "valor_principal": "40.00",
+  "valor_juros": "1.01",
+  "valor_multa": "2.00",
+  "valor_recebido": "43.01"
+}
+```
+
+- Informe empresa e ID da nota original na IFW. São aceitos `nfe` (vendas, inclusive modelo 65 para registro) e `nfse` (serviço). A origem deve estar autorizada, ter chave e pertencer à empresa. Devoluções e notas de débito não são origens válidas.
+- Use `recebimento_id` imutável, único na empresa, com até 100 caracteres alfanuméricos ou `_.:-`. Não reutilize mesmo após estorno. Duplicidade com outra chave HTTP retorna 409. Para recuperar o ID, consulte `GET /encargos?empresa_id=1&recebimento_id=REC-2026-001`.
+- `data_recebimento` não pode ser futura. Informe valores em reais com até duas casas decimais, preferencialmente em strings. O principal liquidado assume `valor_original` quando omitido. O principal pode ser zero em recebimento exclusivo de encargos. Pelo menos um dos campos `valor_multa` e `valor_juros` deve ser positivo. O recebido precisa ser a soma do principal liquidado, multa e juros.
+- O valor original de referência e a soma dos principais ativos registrados não podem exceder o total da venda ou o valor do serviço. O ERP deve controlar pagamentos anteriores sem encargos, abatimentos e o saldo real de cada parcela.
+- No rateio de NF-e, a IFW prioriza `vItem` do XML conciliado com a nota. Na ausência desse campo, considera produtos menos descontos, com frete, seguro e outras despesas faturadas. Usa os valores locais quando faltam detalhes no XML. Divergência no total impede o rateio. A NFS-e tem posição única.
+- A IFW distribui principal, juros e multa separadamente em centavos, com sobras pelos maiores restos e desempate pela ordem dos itens. Cada linha em `data.rateio` contém `item`, `peso`, `principal`, `juros`, `multa` e `total` dos encargos. Linhas sem encargos não geram item de débito.
+- A resposta 201 traz o recebimento em `data`, com ID, regime cadastral, ambiente de origem, valores, rateio e situação. O regime da NF-e vem do CRT gravado na venda. Na NFS-e, o registro captura o regime da empresa no momento da baixa. O enquadramento não implica decisão automática de incidência.
+
+### Despesas e saldos na NF-e
+
+No cadastro da venda (`POST /nfes` ou `PUT /nfes/{id}`), informe `valor_frete`, `valor_seguro` e `outras_despesas` com até duas casas decimais. Para cada componente, escolha o total global ou os valores por item. A IFW distribui um total global pelo valor dos produtos após desconto. Quando há detalhamento, omissões valem zero e o total informado deve conferir com a soma dos itens. Confira a modalidade de frete. Atualize rascunhos antigos com despesas divergentes antes da transmissão para recalcular os itens e os impostos.
+
+Na baixa, para limitar os itens elegíveis, envie `"itens_origem":[1,3]` ou `"saldos_itens":[{"item":1,"valor":"25.00"},{"item":3,"valor":"15.00"}]`. Ambos usam o número original na NF-e e são mutuamente exclusivos. Itens omitidos ficam de fora. A IFW abate devoluções locais autorizadas ligadas à chave pela proporção da quantidade do produto e desconta o principal ativo já alocado. A soma dos saldos deve cobrir o principal liquidado. Nenhum saldo informado pode exceder o disponível na IFW.
+
+Informe os saldos líquidos já conciliados pelo ERP para devoluções externas ou ambíguas, pagamentos externos, acordos que excluam frete ou baixas antigas sem alocação do principal. Para cobrança exclusiva de encargos (`valor_principal=0`), a IFW considera a composição após devoluções sem descontar quitações anteriores. Indique em `saldos_itens` a parcela que sofreu mora quando diferir dessa composição.
+
+### Uma baixa com várias notas
+
+Em `POST /encargos`, substitua os campos da nota individual por `documentos` com 1 a 100 origens distintas da mesma empresa e ambiente. Informe o principal positivo de cada origem. A soma deve coincidir com `valor_principal` da baixa. Cada origem admite `valor_original` opcional, que assume o principal da parte. Para NF-e, as seleções de itens ficam dentro da respectiva origem.
+
+```json
+{
+  "empresa_id": 8, "recebimento_id": "T7-BAIXA-812", "data_recebimento": "2026-12-15",
+  "valor_principal": "1000.00", "valor_juros": "10.00", "valor_multa": "20.00", "valor_recebido": "1030.00",
+  "documentos": [
+    {"tipo":"nfe","documento_id":125,"valor_principal":"700.00"},
+    {"tipo":"nfse","documento_id":93,"valor_principal":"300.00"}
+  ]
+}
+```
+
+A IFW distribui os encargos pelos principais de cada origem e depois pelos itens. O exemplo gera R$ 21,00 na venda e R$ 9,00 no serviço. A resposta 201 contém uma lista em `data`. Salve todos os IDs. A primeira parte conserva o identificador externo e as demais recebem identificadores derivados. Todas carregam `recebimento_grupo` com o identificador externo. Consulte o grupo com `GET /encargos?empresa_id=8&recebimento_id=T7-BAIXA-812`. Uma falha desfaz o grupo inteiro. Estorno, renegociação e preparação fiscal são individuais por ID. Partes sem centavo de encargo mantêm o principal e ficam fora das pendências.
+
+A [especificação de rateio](rateio-encargos-nfe.md) inclui o exemplo com três itens, frete desigual e CSTs diferentes.
+
+### Várias baixas independentes
+
+Para registro em lote, envie `POST /encargos/lote` com `itens` contendo de 1 a 100 objetos de uma única nota cada. A execução é síncrona e atômica. Uma falha impede a gravação do lote. A resposta 201 contém os registros em `data`.
+
+### Consultar e corrigir
+
+`GET /encargos` e `GET /encargos/pendentes` são paginados com 20 registros. Os filtros são `empresa_id`, `ambiente`, `competencia` (AAAA-MM do recebimento), `tipo_documento`, `documento_id`, `recebimento_id` e `situacao` (ativo, estornado ou renegociado). A rota de pendentes exibe somente ativos com encargos positivos sem nota vinculada. Confira também `status_nota` na lista geral para rascunhos e rejeições.
+
+`GET /encargos/resumo` aceita os mesmos filtros e considera os ativos por padrão. Retorna quantidade, quantidade sem nota, principal e totais separados de multa, juros, encargos e recebido por empresa, competência, ambiente e tipo de origem.
+
+`POST /encargos/{encargo}/estornar` recebe `{"motivo":"Baixa desfeita pelo operador"}`. Para corrigir uma baixa, use `POST /encargos/{encargo}/renegociar` com `motivo` e `novo` contendo o corpo completo da nova baixa, outra referência externa e a mesma origem. O motivo deve ter 15 a 255 caracteres. A operação registra usuário, horário e histórico. Se o novo registro falhar, o anterior continua ativo.
+
+São permitidos estorno e renegociação sem ajuste existente, com rascunho sem número ou após cancelamento fiscal confirmado. A transmissão de um rascunho de encargo desfeito é bloqueada. Se já houve tentativa de transmissão, reconcilie o estado fiscal antes da correção. A API não cancela automaticamente a nota nem emite ajuste inverso.
+
+### Preparar e transmitir
+
+`POST /nfes/{nfe}/nota-debito` usa o ID da venda modelo 55 com cliente identificado. Envie `{"encargo_id":901,"confirmar_tributacao":true}` se o XML já tiver IBS/CBS. Para itens sem o grupo, informe alíquotas conferidas com o responsável fiscal. O exemplo abaixo é ilustrativo para uma baixa rateada em dois itens.
+
+```json
+{
+  "encargo_id": 901,
+  "confirmar_tributacao": true,
+  "tributacao_itens": [
+    {"item":1,"cst":"000","c_class_trib":"000001","ibs_uf":"0.10","ibs_mun":"0.00","cbs":"0.90"},
+    {"item":2,"cst":"000","c_class_trib":"000001","ibs_uf":"0.10","ibs_mun":"0.00","cbs":"0.90"}
+  ]
+}
+```
+
+Informe apenas itens com encargos positivos e sem IBS/CBS no XML. Use percentuais nominais de 0 a 100, com até quatro casas decimais, conferidos pelo responsável fiscal. A IFW verifica a combinação de CST e classificação no [catálogo local](../resources/classificacoes-encargos-nfe.json), recorte da [tabela da SVRS](https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria) consultada em 20/12/2026. Confira a vigência antes da implantação e atualize o catálogo e o OpenAPI juntos quando a tabela mudar.
+
+| CST | Declaração em `tributacao_itens` se a origem não tiver o grupo |
+| --- | --- |
+| `000` | Informe `item`, `cst`, `c_class_trib`, `ibs_uf`, `ibs_mun` e `cbs`. |
+| `200` | Informe os mesmos campos. A IFW aplica a redução da classificação por tributo, inclusive redução total. |
+| `410` | Informe apenas `item`, `cst` e `c_class_trib`. A participação financeira permanece no débito. |
+| `510` e `515` | Além dos campos de `000`, inclua os três percentuais em `"diferimento":{"ibs_uf":"50.00","ibs_mun":"50.00","cbs":"50.00"}`. Em `515` a redução precede o diferimento. |
+
+O XML da origem prevalece. A IFW rejeita sobreposição manual, redução divergente e classificação ausente ou incompatível. Casos como CST 400 sem classe habilitada no recorte, monofásicos, compras governamentais ou grupos especiais sem suporte retornam 422. A baixa permanece registrada e a IFW não prepara um ajuste parcial para a nota.
+
+A resposta 201 contém o novo rascunho de NF-e em `data`, com `encargo_id` e `dados_debito`. Só pode existir um ajuste por encargo. O XML usa `finNFe=6`, `tpNFDebito=04`, data do recebimento e referência à chave e ao item original. Até 2026, IBS/CBS não são somados a `vItem`. A partir de 2027, o valor do encargo informado é o total já recebido com tributos. A IFW calcula a base por item e exige que os tributos arredondados fechem o total. Se houver diferença de centavos, a preparação é recusada para conferência.
+
+Use `POST /nfes/{novo_id}/transmitir` com `{}` só após revisar o rascunho. A numeração é reservada nessa etapa. A produção exige `FISCAL_DEBITO_ENCARGOS_PRODUCAO=true`, venda com XML de origem e empresa configurada em produção. O padrão é desativado. A variável vale para toda a instalação. Aplique o cache de configuração e reinicie os workers após alterar o ambiente. Antes de habilitar, valide o caso com a contabilidade e na SEFAZ de homologação. A [regra técnica da NF-e](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/RegrasDeValida%C3%A7%C3%A3o.html) não define sozinha a obrigatoriedade para cada empresa.
+
+A rota `POST /nfses/{nfse}/nota-debito` recebe `encargo_id` e devolve 409 com código `NFSE_DEBITO_INDISPONIVEL` para um vínculo ativo válido. Os XSD nacionais instalados ainda aceitam apenas a NFS-e regular. Não há emissão nem reserva de DPS. O registro financeiro continua disponível.
+
+### Acompanhar o débito
+
+`GET /encargos/{encargo}` traz o ID da nota de débito, estado fiscal e conciliação local após autorização. A comparação usa empresa, chave do débito e mês do recebimento. A CBS usa o valor apurado dos débitos importados. O IBS soma as variações do débito aberto e extinto. A diferença é o observado menos o esperado no documento. Valores ausentes são nulos. O ambiente de produção é comparado à CBS beta e a homologação aos arquivos de teste. Os dados são parciais e informativos.
+
+Use o ID do ajuste autorizado nas rotas normais de XML, DANFE e WhatsApp. Para separar vendas e ajustes na listagem, use `GET /nfes?finalidade=venda` ou `GET /nfes?finalidade=debito_encargo`.
+
+## Apuração assistida de IBS e CBS
+
+Consulte o [manual de endpoints e configuração](tributos.md) para usar `/empresas/{empresa}/tributos`. A CBS admite coleta assíncrona de créditos, débitos, pagamentos e recolhimentos. O IBS recebe extratos em JSON ou ZIP em homologação.
+
+Para ler o resultado, consulte `GET /empresas/{empresa}/tributos/saldos?tributo=cbs&competencia=2026-11`. Para ver a origem, use `GET /empresas/{empresa}/tributos/creditos` com os mesmos filtros. O valor observado é informativo. Veja as [regras de apropriação e utilização](creditos-ibs-cbs.md).
+
 ## WhatsApp via WuzAPI
 
 O [guia do WhatsApp no README](../README.md#whatsapp) inclui configuração, pareamento, exemplos de envio com curl e diagnóstico de falhas.

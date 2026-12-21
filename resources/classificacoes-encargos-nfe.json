@@ -1,0 +1,312 @@
+{
+  "000001": {
+    "cst": "000",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "000003": {
+    "cst": "000",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "000004": {
+    "cst": "000",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "000005": {
+    "cst": "000",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "200002": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200003": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200004": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200005": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200006": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200007": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200008": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200009": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200010": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200011": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200012": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200013": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200014": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200015": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200020": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200023": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200030": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200031": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200032": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200033": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200034": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200035": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200036": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200038": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200039": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200043": {
+    "cst": "200",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  },
+  "200047": {
+    "cst": "200",
+    "reducao_ibs": 40,
+    "reducao_cbs": 40
+  },
+  "200053": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "200054": {
+    "cst": "200",
+    "reducao_ibs": 100,
+    "reducao_cbs": 100
+  },
+  "410001": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410002": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410003": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410004": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410005": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410006": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410007": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410008": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410009": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410012": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410013": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410014": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410016": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410017": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410019": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410020": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410022": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410023": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410024": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410025": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410026": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410027": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410029": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410030": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410031": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410035": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "410999": {
+    "cst": "410",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "510001": {
+    "cst": "510",
+    "reducao_ibs": 0,
+    "reducao_cbs": 0
+  },
+  "515001": {
+    "cst": "515",
+    "reducao_ibs": 60,
+    "reducao_cbs": 60
+  }
+}

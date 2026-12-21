@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $e): void {
         $e->shouldRenderJsonWhen(fn (Request $r, Throwable $t) => true);
-        $e->dontFlash(['api_key', 'password', 'certificado_senha', 'senha', 'certificado']);
+        $e->dontFlash(['api_key', 'client_id', 'client_secret', 'password', 'certificado_senha', 'senha', 'certificado']);
         $e->render(function (NfeNaoPodeSerEmitidaException $e) {
             return response()->json(['message' => $e->getMessage(), 'pendencias' => $e->pendencias], 422);
         });
